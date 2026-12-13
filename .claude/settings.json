@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/skills/verify-repo/scripts/fast.sh\"", "timeout": 300 } ] }
+    ]
+  }
+}

@@ -226,3 +226,6 @@ cython_debug/
 tmp*
 container/nease_events
 
+.claude/.cache/
+.claude/settings.local.json
+mutants/

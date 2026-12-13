@@ -54,3 +54,15 @@ Organism data folders are named `Scientific name[trivial]`, e.g. `Homo sapiens[h
 - **Subpath hosting:** `NGINX_PUBLISHED_PATH` (from `.env`) prefixes `STATIC_URL`, `MEDIA_URL`, and the session/CSRF cookie paths, so multiple Django instances can share a host. `BASE_URL` must be set correctly or reference links break.
 - A daily cron (`docker/web/auto_clean.sh`) deletes aged NEASE result files from `nease_events/{zero,seven,thirtyone,onehundredeightysix}_days` folders by mtime, plus old files in `run/media`.
 - `run/SECRET.key` is auto-generated on first start if absent.
+
+## Checklist board
+My to-do list is a claude.ai artifact: https://claude.ai/artifact/PiCp7K8rUN1WmiS6vcDMWm?sk=iibJ1nnuLN4FtpDCd1dBdA (db collection `tasks`,
+read and write it with the `ArtifactData` tool).
+- Messages I send from a row's "Send to Claude" box reach you as a comment starting with
+  `[board row <id>: <title>]`. Answer in the comment thread and also append the answer to the
+  row's `thread` map as `{from: "Claude", at: <ISO time>, text}` under a new timestamp key.
+- Put results in `detail`; my `note` is only my own notes.
+- Create a row for every new task I name before starting it (status `doing`, `who` "Claude").
+- When finished, set status `test` and `who` "Me"; say in `detail` what was done and how it
+  was verified. Only I move a row to `done`.
+- Writes need `if_version`; use `batch` for several rows. Never delete rows.

@@ -54,6 +54,19 @@ def test_invalid_input_is_400(client, ids):
     assert get(client, token({"organism": "human", "input": ids})).status_code == 400
 
 
+@pytest.mark.parametrize("seed", [pytest.param(i, marks=pytest.mark.fast) if i < 2 else i for i in range(10)])
+def test_mixed_valid_and_invalid_ids_is_400(client, seed):
+    ids = IDS + [f"BAD{seed}{i}" for i in range(5)]
+    assert get(client, token({"organism": "human", "input": ids})).status_code == 400
+
+
 @pytest.mark.fast
 def test_missing_token_is_400(client):
     assert client.get(reverse("receive-token")).status_code == 400
+
+
+@pytest.mark.parametrize("seed", [pytest.param(i, marks=pytest.mark.fast) if i < 2 else i for i in range(10)])
+def test_network_form_rejects_mixed_valid_and_invalid_ids(client, seed):
+    ids = IDS + [f"BAD{seed}{i}" for i in range(5)]
+    r = client.post(reverse("network-analysis"), {"option1": "1", "organism": "human", "input": "\n".join(ids)})
+    assert r.status_code == 200

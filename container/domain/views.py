@@ -52,6 +52,16 @@ def _check_organism(organism):
 HIPPIE_HANDOFF_MAX_AGE = 300  # seconds
 
 
+def _redirect_to_id_job(input_query, organism):
+    """Store 2-1999 Ensembl IDs as a job and redirect to its result page; None if any ID is invalid."""
+    if not (2 <= len(input_query) < 2000) or not all(re.match(r'^ENS\w*[GTP]', e) for e in input_query):
+        return None
+    job_num = str(random.randrange(500))
+    with open(f'{jobs_path}/{job_num}.txt', "wb") as fp:
+        pickle.dump(input_query, fp)
+    return redirect(Multi_proteins, organism=organism, job=job_num)
+
+
 def receive_token(request):
     """SSO-style signed handoff from HIPPIE into the network-analysis result page.
 
@@ -80,13 +90,8 @@ def receive_token(request):
         raw = raw.split('\n')
     input_query = list({e.strip() for e in raw if e and e.strip()})
 
-    if not (2 <= len(input_query) < 2000) or not re.match(r'^ENS\w*[GTP]', input_query[0]):
-        return HttpResponseBadRequest("Handoff input must be 2-1999 Ensembl IDs")
-
-    job_num = str(random.randrange(500))
-    with open(f'{jobs_path}/{job_num}.txt', "wb") as fp:
-        pickle.dump(input_query, fp)
-    return redirect(Multi_proteins, organism=organism, job=job_num)
+    response = _redirect_to_id_job(input_query, organism)
+    return response or HttpResponseBadRequest("Handoff input must be 2-1999 Ensembl IDs")
 
 
 # Display transcripts of a gene
@@ -653,13 +658,9 @@ def network(request):
 
         input_query = list(set(input_query))
 
-        # max input IDs
-        if 2000 > len(input_query) > 1:
-            if re.match(r'^ENS\w*[GTP]', input_query[0]):
-                job_num = str(random.randrange(500))
-                with open(f'{jobs_path}/{job_num}.txt', "wb") as fp:
-                    pickle.dump(input_query, fp)
-                return redirect(Multi_proteins, organism=organism, job=job_num)
+        response = _redirect_to_id_job(input_query, organism)
+        if response:
+            return response
         else:
             error_message = f"The input list must contain between 2 and 2000 Ensembl IDs."
             jump_div = 'option1'

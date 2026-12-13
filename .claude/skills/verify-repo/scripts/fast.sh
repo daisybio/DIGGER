@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop hook. Exit 2 sends Claude back to work with stderr as the reason.
-[ -t 0 ] || input=$(cat)
+[ -t 0 ] || input=$(timeout 2 cat)
 printf '%s' "${input:-}" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
 cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || exit 0
 S=.claude/skills/verify-repo/scripts
