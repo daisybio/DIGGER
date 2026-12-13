@@ -1,0 +1,2 @@
+[tool.mutmut]
+source_paths = ["container/domain/", "container/DomainExplorer/"]

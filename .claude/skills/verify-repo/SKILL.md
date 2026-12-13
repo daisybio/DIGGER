@@ -1,0 +1,22 @@
+---
+name: verify-repo
+description: How to prove a change in this repo works – which script checks what, fixtures and feature maps. Use when writing a phase's checks, verifying work, or before claiming something is done.
+---
+Scripts live in .claude/skills/verify-repo/scripts/ and are configured in config.sh. Each prints a short summary and exits non-zero on failure.
+
+| Check | Command | Proves | Runtime | Where |
+|---|---|---|---|---|
+| fast | `bash .claude/skills/verify-repo/scripts/fast.sh` | lint, fast tests, CRAP and complexity of changed functions (also runs as the Stop hook) | about 35 s (budget 60 s) | laptop |
+| full | `bash .claude/skills/verify-repo/scripts/harness.sh` | all tests except the NEASE sweep (incl. the 35 s p-value monotonicity check), `manage.py check`, CRAP ratchet | about 70 s | laptop |
+| final | `bash .claude/skills/verify-repo/scripts/harness.sh --mutation --base <ref>` | full + mutation score of changed code. BLOCKED until the Python upgrade (mutmut not in the 3.7 image) | | laptop |
+| NEASE sweep | `bash .claude/skills/verify-repo/scripts/dpython.sh -m pytest -q domain/tests.py` | no parameter combination of the 6912 crashes NEASE (asserts no values) | hours; ask me first | laptop |
+| golden snapshot | `... dpython.sh -m pytest -q domain/test_nease.py -m fast` | Standard.tsv/human NEASE tables unchanged (order-free hash); regenerate only on purpose with `UPDATE_GOLDEN=1` | about 20 s | laptop |
+| handoff + settings | `... dpython.sh -m pytest -q domain/test_handoff.py domain/test_settings_guard.py` | HIPPIE token accepts only fresh, correctly signed, valid input; production settings stay locked down | about 8 s | laptop |
+| pages | `... dpython.sh -m pytest -q domain/test_pages.py` | gene, transcript and network pages render for TP53 | about 10 s | laptop |
+
+Where: set `cluster` for any check that needs a GPU, a licence, a large download or sensitive data. Do not run those locally.
+Fixtures: container/domain/test_files/Standard.tsv (2 KB, about 20 s per NEASE run) and golden/standard_human.json. Pages need container/run/dev.sqlite3 (see references/features/web-views.md).
+Environment: all Python runs in Docker through scripts/dpython.sh; read references/features/environment.md first.
+Feature maps: references/features/*.md – read the one for the area you are touching before changing it.
+When a check misses a bug, add or sharpen a script here; don't add a sentence somewhere.
+Stop hook too noisy for a moment (e.g. a long discussion with a dirty tree): `touch .claude/.cache/stop-off`; delete the file to re-enable.
