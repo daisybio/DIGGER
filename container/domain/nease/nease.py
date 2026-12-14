@@ -479,7 +479,7 @@ class run(object):
         pd.DataFrame Object
 
         Example:
-            gseapy_databases=['KEGG_2019_Human', 'Reactome_2016','WikiPathways_2019_Human']
+            gseapy_databases=['KEGG_2026', 'Reactome_Pathways_2024', 'WikiPathways_2024_Human']
 
         """
 

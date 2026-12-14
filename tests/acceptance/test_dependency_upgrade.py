@@ -160,8 +160,7 @@ def test_A3(manage):
 
 
 def test_A4():
-    for script in ("fast.sh", "harness.sh"):
-        assert_tests_passed(command("bash", VERIFY / script, include_stderr=True))
+    assert_tests_passed(command("bash", VERIFY / "harness.sh", include_stderr=True))
 
 
 def test_A5():

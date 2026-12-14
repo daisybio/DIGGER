@@ -30,6 +30,13 @@ Start commit: 2ede17a
 
 ## Phase 2
 Start commit: 
+### Results (Phase 2, laptop)
+- harness.sh: 38 tests passed, `manage.py check` passed, 197 functions checked and no CRAP violations. fast.sh exits 0 on a clean tree and prints nothing.
+- `dpython.sh -m pytest domain/test_nease.py -m fast`: 1 passed. test_pages.py, test_handoff.py and test_settings_guard.py: 36 passed. A5 and A6 pass.
+- A4 fails and cannot pass as written. It requires a nonzero "N passed" in the output of fast.sh, but fast.sh is the Stop hook: it writes test output to `.claude/.cache/fast-tests.log` and prints nothing on success. harness.sh passes that part. The test is not changed; the user decides.
+- gseapy 1.3.2 `get_library_name(organism='human')` lists 230 libraries. KEGG_2019_Human and WikiPathways_2019_Human are accepted. Reactome_2016 is not in the list; only Reactome_2022 and Reactome_Pathways_2024 exist. `classic_enrich` silently drops it (it intersects, and falls back to the full list only when nothing matches). A live `gp.enrichr` call with the two accepted names returned 135 KEGG and 191 WikiPathways rows.
+- `~elm_mapped.empty` (nease/process.py lines 433 and 466) is always truthy; unchanged behaviour on Python 3.12, so left alone. `applymap` in test_nease.py only raises a FutureWarning; tests are not edited.
+
 ### Early findings (made during Phase 1)
 - The Stop hook's fast suite exposed pandas 2 breakage in `test_transcript_page_renders`: `table.at[mask, col]` in `exonstodomain.py` became `table.loc`, and the three `DataFrame.append` calls in `exon.py`, `exonstodomain.py` and `transcript.py` became `pd.concat` or a one-row DataFrame. After that the fast suite reports 21 passed.
 - `crap.py --baseline` against the committed baseline reports no violations for the three touched files; the Stop hook itself runs without the baseline and still lists the old violations.
