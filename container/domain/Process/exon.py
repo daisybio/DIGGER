@@ -203,7 +203,7 @@ def PPI_inter(exon_ID, gene_name, organism):
         'Transcript stable ID_x': 'Transcript stable ID_y',
     })
 
-    p1 = p1.append(p2, ignore_index=True).drop_duplicates()
+    p1 = pd.concat([p1, p2], ignore_index=True).drop_duplicates()
 
     n = len(p1)
     if n != 0:

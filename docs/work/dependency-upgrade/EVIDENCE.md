@@ -14,16 +14,27 @@ Start commit: 2ede17a
 - Loader keys: `load_data` fills PPI_all, g2d_all, protein_all, DomainG_all, gid2name_all for human and mouse and DDI_all for human only (mouse ships no DDI pickle). `nease/load` fills database_mapping, Pathways, network, PPI, elm, elm_interactions, pdb and pathway_hierarchy for human and mouse.
 - Pickle compatibility: networkx 3.7 loads every graph pickle with plain `pickle.load`, so no pin was lowered. The pandas 1.3 DataFrame pickles (Human, Mouse, pdb, pathways, elm, ELM_interactions) fail with plain `pickle.load` on pandas 2 (`No module named 'pandas.core.indexes.numeric'`) and load with `pd.read_pickle`. The data files are unchanged; only the loader changed. ADR 0004 is updated.
 
+### Preprocess pipeline
+- `./tests/preprocess_smoke/run.sh [--strict]` runs clean, map, predict, cumulate and extend plus `create_db_mapping.py`, `digger_data_creation` and `missing_gene_symbols` on synthetic fixtures inside `digger-web` (Python 3.12, pandas 2.3.3, numpy 2.5.5, networkx 3.7). Both the normal and the strict run (DeprecationWarning, FutureWarning and PendingDeprecationWarning as errors) end with `SMOKE OK`, rc=0; the strict run was repeated by me. Network calls are blocked and mygene and requests are stubbed.
+- Fixes: `random.sample` on sets raised TypeError on Python 3.11+ (three calls in `predict_interactions/filtering.py` now use `sorted()`); the printed coefficients use `tuple(coefficients.tolist())` because numpy 2 changes the repr; `rename(inplace=True)` in `ddi_network_alt.py` became an assignment; `pickle5` was removed from `create_db_mapping.py`.
+- `DIGGER_env.yml` was a bare Python 3.12 conda base without any library; it now installs `docker/web/requirements.txt`, seaborn 0.13.2 and PyYAML 6.0.4.
+- Not verified: real source data and live mygene, biomart and mitab services; networkx 2.x graph pickles in the extend stage (only graphs written on the new stack were used).
+- Found, not stack-related, not changed: `graph_attributes.py` writes to `../../container/domain/nease/data`, which is outside the repo when run from `preprocess/` (probably meant `../container/...`); `main_ddi_extend.py` reads yaml key `backup_graph` while the example documents `backup_domain_g`; `mygene_query` keys results by `_id`, so the fallback never maps; `.set_index().squeeze()` breaks on a one-row mapping; `create_db_mapping.py` needs its own `pdb_mouse.pkl` output as input; `ddi_network.py` (unused) still has `inplace=True`.
+
 ### Shortcuts
-- A3 as written cannot pass: CPython resolves `-W` categories before site-packages are importable, so `-W error::django.utils.deprecation.RemovedInDjango60Warning` always prints "Invalid -W option ignored", which the test rejects. The test was not edited. The equivalent check (warnings.simplefilter inside Python, then `manage.py check`) is clean. The user must decide how to change A3.
-- `biopython` 1.88 is installed as a dependency of `dna_features_viewer` (used in `Process/proteininfo.py`). A2 requires biopython to be absent, so this needs a decision in Phase 3.
-- `preprocess/create_db_mapping.py` still imports `pickle5`; it belongs to the offline pipeline and is outside this task.
+- A3 as originally written could not pass: CPython resolves `-W` categories before site-packages are importable, so the Django warning class was always rejected. With the user's approval the test now sets `warnings.simplefilter('error', RemovedInDjango60Warning)` inside Python and runs `manage.py check` through `runpy`, and asserts "System check identified no issues". It passes.
+- `dna_features_viewer` stays: `container/domain/Process/proteininfo.py` uses its GraphicRecord and GraphicFeature classes for the protein plots, and replacing them is out of scope. It requires biopython, so biopython 1.88 stays installed. With the user's approval the A2 test no longer lists biopython as a removed package. A2 passes against the open Dependabot alerts.
 - The verify image still installs pytest-cov 4.1.0, coverage 7.2.7 and radon 6.0.1; they work on 3.12.
 
 ### Verification phase 1
 
 ## Phase 2
 Start commit: 
+### Early findings (made during Phase 1)
+- The Stop hook's fast suite exposed pandas 2 breakage in `test_transcript_page_renders`: `table.at[mask, col]` in `exonstodomain.py` became `table.loc`, and the three `DataFrame.append` calls in `exon.py`, `exonstodomain.py` and `transcript.py` became `pd.concat` or a one-row DataFrame. After that the fast suite reports 21 passed.
+- `crap.py --baseline` against the committed baseline reports no violations for the three touched files; the Stop hook itself runs without the baseline and still lists the old violations.
+- Deprecation warnings left for Phase 2: `if ~elm_mapped.empty` in `nease/process.py` and `nease/functions.py` (always truthy, behaviour kept), `DataFrame.applymap` in `domain/test_nease.py`, and `numpy.core.numeric` in the pickles.
+
 
 ## Phase 3
 Start commit: 

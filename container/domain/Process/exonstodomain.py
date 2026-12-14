@@ -155,7 +155,7 @@ def expand_table(table, unique_domains, entrezID, organism):
             nodes, edges, degree = vis_node(Graph, node)
 
             filters = table['Pfam ID'].isin([domain])
-            table.at[filters, "Interactions mediated by the domain"] = degree
+            table.loc[filters, "Interactions mediated by the domain"] = degree
             Text_nodes[domain] = nodes
             text_edges[domain] = edges
 
@@ -271,7 +271,7 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
             'Transcript stable ID_x': 'Transcript stable ID_y',
         })
 
-        p1 = p1.append(p2, ignore_index=True).drop_duplicates()
+        p1 = pd.concat([p1, p2], ignore_index=True).drop_duplicates()
         p1 = p1['u_ac_2'].unique()
 
         n = len(p1)

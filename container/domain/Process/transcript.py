@@ -424,12 +424,9 @@ def transcript_table(transcript_id, organism, protein_ID=False):
     # make a dataframe
 
 
-    transcript_data = pd.DataFrame(columns=['Transcript name', 'Transcript ID', 'Pfam domains', '<span '
-                                            'class="text-success">Present</span> / <span class="text-danger">Missing'
-                                            '</span> interacting domains in the isoform', 'Link', 'Effect on Interactions'])
-    transcript_data = transcript_data.append({'Transcript name': transcript_name, 'Transcript ID': transcript_id,
-                                              'Pfam domains': domains,
-                                              '<span class="text-success">Present</span> / <span class="text-danger">'
-                                              'Missing</span> interacting domains in the isoform': missing,
-                                              'Link': link, 'Effect on Interactions':interactions_link}, ignore_index=True)
+    transcript_data = pd.DataFrame([{'Transcript name': transcript_name, 'Transcript ID': transcript_id,
+                                     'Pfam domains': domains,
+                                     '<span class="text-success">Present</span> / <span class="text-danger">'
+                                     'Missing</span> interacting domains in the isoform': missing,
+                                     'Link': link, 'Effect on Interactions': interactions_link}])
     return transcript_data.to_html(**settings.TO_HTML_PARAMETERS)

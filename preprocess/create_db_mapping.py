@@ -3,12 +3,11 @@ import sys
 
 import tqdm
 import pandas as pd
-import pickle5 as pickle
+import pickle
 
 
 def load_df(path):
-    with open(path, 'rb') as f:
-        return pickle.load(f)
+    return pd.read_pickle(path)
 
 
 human_ground_truth = load_df('db_data/Human')

@@ -142,17 +142,21 @@ def test_A2(web_image):
         affected = vulnerability["vulnerable_version_range"]
         if SpecifierSet(affected).contains(installed[name], prereleases=True):
             violations.append(f"alert #{alert['number']}: {name}=={installed[name]} ({affected})")
-    for name in sorted(installed.keys() & {"kaleido", "pickle5", "biopython", "chardet"}):
+    for name in sorted(installed.keys() & {"kaleido", "pickle5", "chardet"}):
         violations.append(f"removed dependency still installed: {name}=={installed[name]}")
     assert not violations, "\n".join(violations)
 
 
 def test_A3(manage):
-    output = manage(
-        "check", python_args=("-W", "error::django.utils.deprecation.RemovedInDjango60Warning"),
-        include_stderr=True,
+    code = (
+        "import runpy, sys, warnings;"
+        "from django.utils.deprecation import RemovedInDjango60Warning;"
+        "warnings.simplefilter('error', RemovedInDjango60Warning);"
+        "sys.argv = sys.argv[1:];"
+        "runpy.run_path('manage.py', run_name='__main__')"
     )
-    assert "Invalid -W option ignored" not in output, output
+    output = manage("check", python_args=("-c", code), include_stderr=True)
+    assert "System check identified no issues" in output, output
 
 
 def test_A4():
