@@ -102,3 +102,35 @@ Start commit:
 Shortcut: the restore rehearsal seeds the old database with plain SQL shaped like the app tables, because neither Django version could seed postgres:12 (see above).
 
 ## Shortcuts
+
+## Final verification (phases 1 to 3, range 2ede17a..HEAD)
+
+### Verifier (Haiku), table verbatim in substance
+| criterion | verdict | evidence |
+|---|---|---|
+| A1 image on 3.12, pip check clean | PASS | test_A1 passed |
+| A2 no package in an alert range, no kaleido, pickle5, biopython, chardet | FAIL (literal) | test_A2 passes, but biopython 1.88 stays installed and the test no longer lists it |
+| A3 `-W error::...RemovedInDjango60Warning manage.py check` | FAIL (literal) | the literal command ignores the invalid -W option; the replacement test passes |
+| A4 fast.sh and harness.sh pass | PASS | harness 38 passed, crap passed |
+| A5 golden unchanged | PASS | test_A5 passed |
+| A6 pages, handoff, settings | PASS | test_A6 passed |
+| A7 loaders import | PASS | test_A7 passed |
+| A8 PostgreSQL 16 | PASS | test_A8 passed (381 s) |
+| A9 compose, rehearsal, runbook | PASS (caveat) | rehearsal seeded with plain SQL |
+| A10 mutmut | PASS (file based) | 110 killed, 36 survived, 26 no tests; 0.75 without the no-test mutants, 0.64 with them |
+Overall: FAIL on the literal wording of A2 and A3 only. Both deviations were approved by the user (see Shortcuts); SPEC.md still has the old wording and needs the user's decision.
+
+### Codex adversarial findings, sorted
+Act on (fixed in this session):
+1. HTTPS form POSTs would return 403 behind the HTTP-only nginx on Django 5.2. Fixed with `CSRF_TRUSTED_ORIGINS` derived from BASE_URL in settings/common.py, plus a fast test in test_settings_guard.py.
+2. The runbook wrote a world-readable dump with password hashes and put the password on a command line. The dump now uses `umask 077` and the password is set with `\password`.
+3. The rehearsal did not assert the saved run. It now fails when the row or the 1000 table rows are missing and Django reads the saved run back.
+4. mutation.sh could score stale results after a failed docker run. It now deletes old results first and fails on a docker error or an empty results file.
+Consider (user decides):
+5. A4 no longer runs fast.sh (user's decision; fast.sh stays covered by the Stop hook).
+6. A7 does not compare the loaded organism keys with the archive folders (test change, needs the user's approval).
+7. The golden test sorts the characters of each cell, so some numeric changes can hide (existing test, not changed in this task).
+8. No NEASE `classic_enrich` run with Reactome_Pathways_2024 through the application path; only a direct `gp.enrichr` call was made.
+Dismiss:
+9. A2 and biopython: user-approved exception, installed 1.88 is outside the advisory range (see audit).
+10. Preprocess port against the SPEC scope exclusion: the user asked for it in this session; smoke tests used synthetic inputs, recorded under Shortcuts.

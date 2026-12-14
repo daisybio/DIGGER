@@ -23,7 +23,7 @@ also_copy = ["conftest.py", "pytest.ini", "manage.py", "templates/", "run/", "do
 pytest_add_cli_args = ["-m", "fast", "-p", "no:cacheprovider"]
 mutate_only_covered_lines = true
 TOML
-rm -f .claude/.cache/mutmut.log
+rm -f .claude/.cache/mutmut.log .claude/.cache/mutmut-results.txt .claude/.cache/mutation-survivors.txt
 docker run --rm --entrypoint "" --memory 5g --memory-swap 5g --cpus 4 -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e PYTHONNOUSERSITE=1 -e PYTHONPATH=/opt/mutmut-coverage -e DJANGO_SETTINGS_MODULE=DomainExplorer.settings.development \
   -v "$PWD:/repo" -w /repo/container "$IMAGE" bash -c "
@@ -31,7 +31,8 @@ docker run --rm --entrypoint "" --memory 5g --memory-swap 5g --cpus 4 -u "$(id -
     timeout $budget mutmut run --max-children 1 > /repo/.claude/.cache/mutmut.log 2>&1
     echo run-exit \$? >> /repo/.claude/.cache/mutmut.log
     mutmut results --all true > /repo/.claude/.cache/mutmut-results.txt 2>&1
-    rm -rf mutants"
+    rm -rf mutants" || { echo "mutation: docker run failed"; exit 1; }
+[ -s .claude/.cache/mutmut-results.txt ] || { echo "mutation: no results file; see .claude/.cache/mutmut.log"; exit 1; }
 python3 - "$MUTATION_MIN" "${MUTATION_ENFORCE:-0}" <<'PY'
 import sys
 threshold, enforce = float(sys.argv[1]), sys.argv[2] == "1"

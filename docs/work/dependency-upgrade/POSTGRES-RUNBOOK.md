@@ -19,8 +19,10 @@ The `db` service stays up for the dump. The biological tables (`ppi_data_*`, `ex
 1. Dump everything from the running PostgreSQL 12 container, with the old compose file still checked out (`git stash` or `git checkout master -- docker-compose.yml`):
 
    ```
-   docker-compose exec -T db pg_dumpall -U postgres > digger-pg12.sql
+   (umask 077; docker-compose exec -T db pg_dumpall -U postgres > digger-pg12.sql)
    ```
+
+   The dump contains the role password hashes, so keep it readable by you only, never commit it, and delete it in "Clean up".
 
    Check that the file is not empty and ends with `PostgreSQL database cluster dump complete`.
 
@@ -47,10 +49,11 @@ The `db` service stays up for the dump. The biological tables (`ppi_data_*`, `ex
 
    Errors saying that the `postgres` role or database already exists are expected and harmless. Any other error means the restore is not usable; follow "Switch back" below.
 
-5. Set the database password again. The dump carries the PostgreSQL 12 md5 password hash, and PostgreSQL 16 uses scram-sha-256, so the web app cannot log in (`password authentication failed`) until the password is written again. Use the value of `POSTGRES_PASSWORD` from `.env`:
+5. Set the database password again. The dump carries the PostgreSQL 12 md5 password hash, and PostgreSQL 16 uses scram-sha-256, so the web app cannot log in (`password authentication failed`) until the password is written again. Open `psql` and use the `\password` command, which asks for the value of `POSTGRES_PASSWORD` from `.env` without putting it in the shell history or the process list:
 
    ```
-   docker-compose exec db psql -U postgres -c "ALTER USER postgres PASSWORD '<POSTGRES_PASSWORD from .env>'"
+   docker-compose exec db psql -U postgres
+   postgres=# \password postgres
    ```
 
    If `POSTGRES_USER` is not `postgres`, do the same for that role.

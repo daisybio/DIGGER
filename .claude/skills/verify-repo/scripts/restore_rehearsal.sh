@@ -33,8 +33,9 @@ grep -i "error" "$tmp/restore.err" | grep -vi "already exists" && { echo "restor
 # The dump carries the PostgreSQL 12 md5 password hash, which PostgreSQL 16 (scram-sha-256) rejects over TCP.
 docker exec $n-new psql -U postgres -q -c "ALTER USER postgres PASSWORD 'postgres'"
 docker exec $n-new psql -U postgres -tA -c "SHOW server_version"
-docker exec $n-new psql -U postgres -tA -c "SELECT run_id, custom_name FROM domain_neasesavedrun"
-docker exec $n-new psql -U postgres -tA -c "SELECT count(*) FROM ppi_data_rehearsal"
+[ "$(docker exec $n-new psql -U postgres -tA -c "SELECT run_id, custom_name FROM domain_neasesavedrun")" = "rehearsal-run|seeded" ] || { echo "seeded saved run missing after restore"; exit 1; }
+echo "saved run restored"
+[ "$(docker exec $n-new psql -U postgres -tA -c "SELECT count(*) FROM ppi_data_rehearsal")" = 1000 ] || { echo "imported table rows missing after restore"; exit 1; }
 manage shell --verbosity 0 -c "
 from django.db import connection
-c = connection.cursor(); c.execute('SELECT count(*) FROM ppi_data_rehearsal'); print('django', connection.vendor, c.fetchone()[0])"
+c = connection.cursor(); c.execute('SELECT count(*) FROM ppi_data_rehearsal'); print('django', connection.vendor, c.fetchone()[0]); c.execute('SELECT custom_name FROM domain_neasesavedrun'); print('django saved run', c.fetchone()[0])"
