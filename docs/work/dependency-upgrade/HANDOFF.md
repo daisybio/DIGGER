@@ -22,5 +22,10 @@ Tier: M · Phase: 1 done, Phase 2 next · Branch: dependency-upgrade · Last wor
 - Old images are tagged digger-web:py37 and digger-verify:py37 for rollback.
 - Codex CLI can hang; wrap calls in `timeout 540`.
 
+## Phase 3 results (EVIDENCE.md "Phase 3 (laptop)")
+- docker-compose uses postgres:16 with volume postgres16_data; POSTGRES-RUNBOOK.md written and rehearsed (restore_rehearsal.sh). A2, A8, A9 and A10 pass; harness.sh --base master passes.
+- mutation.sh runs mutmut in the verify image (one worker, 5 GB cap, 1200 s budget); never run mutmut with several workers on the laptop, it crashed the machine once.
+- Alert audit: all open alerts fixed in the image; biopython 1.88 is outside the only advisory range.
+
 ## Next step
-Phase 2 on the laptop (PLAN.md): run fast.sh and harness.sh, the NEASE golden test, test_pages, test_handoff and test_settings_guard, fix any remaining pandas 2 or numpy 2 breakage in container/domain (never the golden file or tests), run a NEASE classic_enrich with the three Enrichr libraries, then acceptance tests A4, A5 and A6. Known leftovers: `~elm_mapped.empty` in nease/process.py and nease/functions.py, `applymap` in domain/test_nease.py.
+Run /verify-phase for the final phase (Haiku verifier, Codex adversarial; mutation already done), sort findings into act on / consider / dismiss, then delete HANDOFF.md and finish. The user must push (`git push` is denied in ~/.claude/settings.json and ~/agent-config/claude/settings.json).

@@ -28,6 +28,9 @@ Start commit: 2ede17a
 - Restore rehearsal (`.claude/skills/verify-repo/scripts/restore_rehearsal.sh`): a seeded postgres:12.0 container is dumped with `pg_dumpall` and restored into postgres:16; PostgreSQL 16.16 reports back the seeded `domain_neasesavedrun` row and 1000 rows of `ppi_data_rehearsal`, and Django 5.2 reads them. Exit 0.
 - Two findings from the rehearsal, both in the runbook: Django 5.2 refuses PostgreSQL 12 ("PostgreSQL 14 or later is required"), so switching back needs the master code and the py37 images; and the md5 password hash in the dump is rejected by PostgreSQL 16, so the password must be set again after the restore.
 - Mutation: `mutation.sh master` runs mutmut 3.10.0 in the digger-verify image (one worker, 5 GB cap, only fast-test-covered lines, 1200 s budget). First full run against master (budget then 1500 s, stopped by the budget): 449 evaluated, 284 killed, 165 survived, 26 without a covering test, score 0.63. The score is informational (minimum 0.70). The first attempt without the covered-lines filter and with several workers crashed the laptop (memory).
+- A10 passed (22 min 14 s) with the final script: 146 evaluated mutants (110 killed, 36 survived), 26 with no covering test, 2493 not reached before the 1200 s budget; score 0.75 (informational, minimum 0.70). The score covers only the mutants reached in the budget, so it is not a full-coverage figure.
+- A2, A8 and A9 passed. harness.sh --base master: 38 passed, manage.py check passed, CRAP passed.
+- The verify image pins coverage 7.2.7 for the CRAP baseline (mutmut had pulled 7.18, which changed function coverage and failed the gate); mutmut gets coverage 7.18.0 from /opt/mutmut-coverage through PYTHONPATH in mutation.sh, because mutmut 3 needs `Coverage.collect`.
 - pytest.ini: `norecursedirs = mutants` so the Stop hook does not collect mutmut's copy.
 
 ### Final alert audit (open Dependabot alerts of daisybio/DIGGER against `pip list` of digger-web)
