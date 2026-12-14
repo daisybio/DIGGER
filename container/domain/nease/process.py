@@ -430,32 +430,31 @@ def get_interfaces(data, nease_data, min_delta=.05, overlap_cal=True):
         #merge with pdb table
         pdb_mapped = pd.merge(data, nease_data.pdb, left_on=columns[0], right_on='Gene stable ID').drop_duplicates()
 
-        if ~elm_mapped.empty:
-            # any overlap is considered
-            elm_mapped['overl'] = elm_mapped[["Genomic coding start", columns[1]]].max(axis=1) <= elm_mapped[
-                ["Genomic coding end", columns[2]]].min(axis=1)
-            pdb_mapped['overl'] = pdb_mapped[["Genomic coding start", columns[1]]].max(axis=1) <= pdb_mapped[
-                ["Genomic coding end", columns[2]]].min(axis=1)
+        # any overlap is considered
+        elm_mapped['overl'] = elm_mapped[["Genomic coding start", columns[1]]].max(axis=1) <= elm_mapped[
+            ["Genomic coding end", columns[2]]].min(axis=1)
+        pdb_mapped['overl'] = pdb_mapped[["Genomic coding start", columns[1]]].max(axis=1) <= pdb_mapped[
+            ["Genomic coding end", columns[2]]].min(axis=1)
 
-            elm_mapped = elm_mapped[elm_mapped['overl']].drop_duplicates()
-            pdb_mapped = pdb_mapped[pdb_mapped['overl']].drop_duplicates()
+        elm_mapped = elm_mapped[elm_mapped['overl']].drop_duplicates()
+        pdb_mapped = pdb_mapped[pdb_mapped['overl']].drop_duplicates()
 
-            try:
-                #try to get the delta PSI from the user input
-                elm_mapped['dPSI'] = elm_mapped[columns[3]].astype(float)
-                pdb_mapped['dPSI'] = pdb_mapped[columns[3]].astype(float)
+        try:
+            #try to get the delta PSI from the user input
+            elm_mapped['dPSI'] = elm_mapped[columns[3]].astype(float)
+            pdb_mapped['dPSI'] = pdb_mapped[columns[3]].astype(float)
 
-                # significance filter (delta PSI)
-                elm_mapped = elm_mapped[elm_mapped['dPSI'].abs() >= min_delta]
-                pdb_mapped = pdb_mapped[pdb_mapped['dPSI'].abs() >= min_delta]
+            # significance filter (delta PSI)
+            elm_mapped = elm_mapped[elm_mapped['dPSI'].abs() >= min_delta]
+            pdb_mapped = pdb_mapped[pdb_mapped['dPSI'].abs() >= min_delta]
 
-            except:
-                # No delta PSI given
+        except:
+            # No delta PSI given
 
-                elm_mapped['dPSI'] = '-'
-                pdb_mapped['dPSI'] = '-'
+            elm_mapped['dPSI'] = '-'
+            pdb_mapped['dPSI'] = '-'
 
-            elm_mapped = elm_mapped[['Gene stable ID', 'entrezgene', 'ELMIdentifier', 'dPSI']].drop_duplicates()
+        elm_mapped = elm_mapped[['Gene stable ID', 'entrezgene', 'ELMIdentifier', 'dPSI']].drop_duplicates()
 
     else:
         # no overal: direct mapping of junctions (Majiq output) ==> only in case of Majiq output
@@ -463,14 +462,13 @@ def get_interfaces(data, nease_data, min_delta=.05, overlap_cal=True):
         elm_mapped = pd.merge(nease_data.elm, data, left_on='Genomic coding start', right_on='targets')
         pdb_mapped = pd.merge(nease_data.pdb, data, left_on='Genomic coding start', right_on='targets')
 
-        if ~elm_mapped.empty:
-            # check if the mapping based on coordinate match the gene ID provided from Majiq
-            elm_mapped = elm_mapped[elm_mapped['Gene ID'] == elm_mapped['Gene stable ID']]
-            pdb_mapped = pdb_mapped[pdb_mapped['Gene ID'] == pdb_mapped['Gene stable ID']]
+        # check if the mapping based on coordinate match the gene ID provided from Majiq
+        elm_mapped = elm_mapped[elm_mapped['Gene ID'] == elm_mapped['Gene stable ID']]
+        pdb_mapped = pdb_mapped[pdb_mapped['Gene ID'] == pdb_mapped['Gene stable ID']]
 
-            m = lambda x: max(list(x))
-            elm_mapped['dPSI'] = elm_mapped['delta'].apply(m)
-            pdb_mapped['dPSI'] = pdb_mapped['delta'].apply(m)
+        m = lambda x: max(list(x))
+        elm_mapped['dPSI'] = elm_mapped['delta'].apply(m)
+        pdb_mapped['dPSI'] = pdb_mapped['delta'].apply(m)
 
     # convert
     elm_mapped['Gene name'] = elm_mapped['entrezgene'].apply(
