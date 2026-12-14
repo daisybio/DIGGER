@@ -25,7 +25,7 @@ mutate_only_covered_lines = true
 TOML
 rm -f .claude/.cache/mutmut.log
 docker run --rm --entrypoint "" --memory 5g --memory-swap 5g --cpus 4 -u "$(id -u):$(id -g)" \
-  -e HOME=/tmp -e PYTHONNOUSERSITE=1 -e DJANGO_SETTINGS_MODULE=DomainExplorer.settings.development \
+  -e HOME=/tmp -e PYTHONNOUSERSITE=1 -e PYTHONPATH=/opt/mutmut-coverage -e DJANGO_SETTINGS_MODULE=DomainExplorer.settings.development \
   -v "$PWD:/repo" -w /repo/container "$IMAGE" bash -c "
     rm -rf mutants
     timeout $budget mutmut run --max-children 1 > /repo/.claude/.cache/mutmut.log 2>&1
