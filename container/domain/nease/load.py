@@ -1,5 +1,5 @@
 import pandas as pd
-import pickle5 as pickle
+import pickle
 import os
 
 pd.options.mode.chained_assignment = None  # default='warn'
@@ -13,10 +13,9 @@ def load_obj(data_folder):
         return pickle.load(f)
 
 
-# this project uses python 3.6 and only supports pickle protocol 4, whereas we need 5
+# The archived pickles were written with pandas 1.3; read_pickle remaps index classes that pandas 2 removed.
 def load_df(path):
-    with open(path, 'rb') as f:
-        return pickle.load(f)
+    return pd.read_pickle(path)
 
 
 # Save data as dictionary        

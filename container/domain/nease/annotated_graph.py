@@ -4,17 +4,13 @@ import pickle
 import timeit
 
 import networkx as nx
-import pickle5
 import pandas as pd
 # load files
 
 
 def load_file(file):
     with open(file, 'rb') as f:
-        try:
-            return pickle.load(f)
-        except:
-            return pickle5.load(f)
+        return pickle.load(f)
 
 
 # files I need: graph, ELM_interactions, pdb, Human

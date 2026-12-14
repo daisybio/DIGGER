@@ -1,5 +1,5 @@
 # pull official python base image
-FROM python:3.7
+FROM python:3.12
 
 # Unbuffered stdin / out for faster duping of logs
 ENV PYTHONUNBUFFERED=1

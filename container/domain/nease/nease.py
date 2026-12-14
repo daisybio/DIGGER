@@ -6,7 +6,7 @@ import pandas as pd
 from .functions import *
 import statsmodels.api as sm
 import gseapy as gp
-import pickle5 as pickle
+import pickle
 import traceback
 
 

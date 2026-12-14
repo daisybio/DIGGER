@@ -1,5 +1,5 @@
 # Sourced by fast.sh, harness.sh and mutation.sh.
-# Python runs in the digger-verify Docker image (Python 3.7, Django 2.2) through dpython.sh, because the host cannot run the pinned stack.
+# Python runs in the digger-verify Docker image (Python 3.12, Django 5.2) through dpython.sh, because the host cannot run the pinned stack.
 # After the Python/Django upgrade: rebuild the image from the new app image (see docker/Dockerfile) and re-record the baseline.
 PYENV=""
 PY=".claude/skills/verify-repo/scripts/dpython.sh"
