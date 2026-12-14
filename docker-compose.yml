@@ -19,7 +19,7 @@ services:
       - db
 
   db:
-    image: postgres:12.0
+    image: postgres:16
     env_file:
       - .env
     networks:
@@ -30,7 +30,7 @@ services:
     ports:
       - 5461:5432                                             # Change this part
     volumes:
-      - postgres_data:/var/lib/postgresql/data/
+      - postgres16_data:/var/lib/postgresql/data/
 
   nginx:
     build: ./docker/nginx
@@ -67,6 +67,6 @@ networks:
         - subnet: 172.16.110.0/24
 
 volumes:
-  postgres_data:
+  postgres16_data:
   static_volume:
   media_volume:

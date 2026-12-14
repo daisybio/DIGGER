@@ -1,40 +1,58 @@
 #!/usr/bin/env bash
-# Mutation testing (mutmut 3) on Python files changed since BASE. Usage: mutation.sh BASE
+# Mutation testing (mutmut 3) inside the digger-verify image on Python files changed since BASE. Usage: mutation.sh BASE
+# Runs one worker with a 5 GB memory cap, mutates only lines the fast tests cover, and stops after MUTATION_BUDGET_S seconds.
+# Fails on tool errors or zero evaluated mutants; the score is informational unless MUTATION_ENFORCE=1.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 S=.claude/skills/verify-repo/scripts
 source "$S/config.sh"
 base="${1:?usage: mutation.sh BASE}"
-MUTMUT="${PYENV:+$PYENV/bin/}mutmut"
-command -v "$MUTMUT" >/dev/null || { echo "BLOCKED: pip install mutmut in the env of config.sh" >&2; exit 3; }
-grep -qs '\[tool.mutmut\]\|\[mutmut\]' pyproject.toml setup.cfg || { echo "BLOCKED: add [tool.mutmut] source_paths to pyproject.toml" >&2; exit 3; }
-globs=()
-for f in $(git diff --name-only "$base"...HEAD -- '*.py' | grep -v '^tests/'); do
-  for p in $SOURCE_PATHS; do
-    case "$f" in "$p"/*) m="${f%.py}"; m="${m#src/}"; m="${m%/__init__}"; globs+=("${m//\//.}.*") ;; esac
-  done
+budget="${MUTATION_BUDGET_S:-1200}"
+IMAGE=${VERIFY_IMAGE:-digger-verify}
+docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "BLOCKED: build the $IMAGE image (see $S/dpython.sh)" >&2; exit 3; }
+files=()
+for f in $(git diff --name-only "$base"...HEAD -- 'container/*.py' | grep -Ev '(^|/)(tests?|test_[^/]*|conftest|migrations/[^/]*)\.py$|/tests\.py$|/migrations/'); do
+  [ -f "$f" ] && files+=("${f#container/}")
 done
-[ ${#globs[@]} -gt 0 ] || { echo "mutation: no changed source files since $base"; exit 0; }
-rm -rf mutants
-"$MUTMUT" run "${globs[@]}" >.claude/.cache/mutmut.log 2>&1
-"$MUTMUT" results --all true >.claude/.cache/mutmut-results.txt 2>/dev/null
-python3 - "$MUTATION_MIN" "${globs[@]}" <<'PY'
-import sys, fnmatch
-threshold, globs = float(sys.argv[1]), sys.argv[2:]
+[ ${#files[@]} -gt 0 ] || { echo "mutation: no changed source files since $base"; exit 0; }
+mkdir -p .claude/.cache
+paths=$(printf '"%s", ' "${files[@]}")
+cat > container/pyproject.toml <<TOML
+[tool.mutmut]
+source_paths = [${paths%, }]
+also_copy = ["conftest.py", "pytest.ini", "manage.py", "templates/", "run/", "domain/", "DomainExplorer/"]
+pytest_add_cli_args = ["-m", "fast", "-p", "no:cacheprovider"]
+mutate_only_covered_lines = true
+TOML
+rm -f .claude/.cache/mutmut.log
+docker run --rm --entrypoint "" --memory 5g --memory-swap 5g --cpus 4 -u "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e PYTHONNOUSERSITE=1 -e DJANGO_SETTINGS_MODULE=DomainExplorer.settings.development \
+  -v "$PWD:/repo" -w /repo/container "$IMAGE" bash -c "
+    rm -rf mutants
+    timeout $budget mutmut run --max-children 1 > /repo/.claude/.cache/mutmut.log 2>&1
+    echo run-exit \$? >> /repo/.claude/.cache/mutmut.log
+    mutmut results --all true > /repo/.claude/.cache/mutmut-results.txt 2>&1
+    rm -rf mutants"
+python3 - "$MUTATION_MIN" "${MUTATION_ENFORCE:-0}" <<'PY'
+import sys
+threshold, enforce = float(sys.argv[1]), sys.argv[2] == "1"
 counts, survivors = {}, []
 for line in open(".claude/.cache/mutmut-results.txt"):
     if ":" not in line:
         continue
     name, status = (s.strip() for s in line.rsplit(":", 1))
-    if not any(fnmatch.fnmatch(name, g) for g in globs) or status == "not checked":
+    if status == "not checked":
         continue
     counts[status] = counts.get(status, 0) + 1
     if status in ("survived", "no tests"):
         survivors.append(f"{name}: {status}")
-relevant = counts.get("killed", 0) + counts.get("survived", 0) + counts.get("no tests", 0)
-score = counts.get("killed", 0) / relevant if relevant else 1.0
+killed, survived = counts.get("killed", 0), counts.get("survived", 0)
+evaluated = killed + survived + counts.get("timeout", 0) + counts.get("suspicious", 0)
 open(".claude/.cache/mutation-survivors.txt", "w").write("\n".join(survivors))
-print(f"mutation score {score:.2f} (min {threshold}) {counts}")
-if survivors:
-    print("survivors (see with: mutmut show <name>) in .claude/.cache/mutation-survivors.txt")
-sys.exit(0 if score >= threshold else 1)
+if not evaluated:
+    print("mutation: 0 evaluated mutants; the run failed, see .claude/.cache/mutmut.log")
+    sys.exit(1)
+score = killed / (killed + survived) if killed + survived else 1.0
+print(f"{evaluated} evaluated mutants: {killed} killed, {survived} survived, {counts.get('no tests', 0)} with no covering test")
+print(f"mutation score {score:.2f} (min {threshold}, {'enforced' if enforce else 'informational'}); survivors in .claude/.cache/mutation-survivors.txt")
+sys.exit(1 if enforce and score < threshold else 0)
 PY

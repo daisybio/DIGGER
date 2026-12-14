@@ -21,7 +21,33 @@ Start commit: 2ede17a
 - Not verified: real source data and live mygene, biomart and mitab services; networkx 2.x graph pickles in the extend stage (only graphs written on the new stack were used).
 - Found, not stack-related, not changed: `graph_attributes.py` writes to `../../container/domain/nease/data`, which is outside the repo when run from `preprocess/` (probably meant `../container/...`); `main_ddi_extend.py` reads yaml key `backup_graph` while the example documents `backup_domain_g`; `mygene_query` keys results by `_id`, so the fallback never maps; `.set_index().squeeze()` breaks on a one-row mapping; `create_db_mapping.py` needs its own `pdb_mouse.pkl` output as input; `ddi_network.py` (unused) still has `inplace=True`.
 
-### Shortcuts
+### Phase 3 (laptop)
+
+### Results
+- docker-compose.yml: `postgres:16` and volume `postgres16_data` (the old `postgres_data` is untouched). README has a note pointing at `POSTGRES-RUNBOOK.md`.
+- Restore rehearsal (`.claude/skills/verify-repo/scripts/restore_rehearsal.sh`): a seeded postgres:12.0 container is dumped with `pg_dumpall` and restored into postgres:16; PostgreSQL 16.16 reports back the seeded `domain_neasesavedrun` row and 1000 rows of `ppi_data_rehearsal`, and Django 5.2 reads them. Exit 0.
+- Two findings from the rehearsal, both in the runbook: Django 5.2 refuses PostgreSQL 12 ("PostgreSQL 14 or later is required"), so switching back needs the master code and the py37 images; and the md5 password hash in the dump is rejected by PostgreSQL 16, so the password must be set again after the restore.
+- Mutation: `mutation.sh master` runs mutmut 3.10.0 in the digger-verify image (one worker, 5 GB cap, only fast-test-covered lines, 1200 s budget). First full run against master (budget then 1500 s, stopped by the budget): 449 evaluated, 284 killed, 165 survived, 26 without a covering test, score 0.63. The score is informational (minimum 0.70). The first attempt without the covered-lines filter and with several workers crashed the laptop (memory).
+- pytest.ini: `norecursedirs = mutants` so the Stop hook does not collect mutmut's copy.
+
+### Final alert audit (open Dependabot alerts of daisybio/DIGGER against `pip list` of digger-web)
+| package | installed | highest patched | alerts | status |
+|---|---|---|---|---|
+| biopython | 1.88 | none | 1 | GHSA-x3vf-39hj-gxr4 affects <= 1.86 only, so 1.88 is outside the range |
+| certifi | 2026.11.20 | 2026.10.18 | 2 | fixed |
+| django | 5.2.20 | 5.2.17 | 14 | fixed |
+| gunicorn | 27.0.1 | 22.0.0 | 2 | fixed |
+| idna | 3.22 | 3.15 | 2 | fixed |
+| numpy | 2.5.5 | 1.22 | 2 | fixed |
+| pillow | 13.0.0 | 13.0.0 | 54 | fixed |
+| requests | 2.34.2 | 2.33.0 | 4 | fixed |
+| sqlparse | 0.6.1 | 0.6.0 | 7 | fixed |
+| tqdm | 4.70.1 | 4.66.3 | 1 | fixed |
+| urllib3 | 2.8.0 | 2.8.0 | 10 | fixed |
+
+Shortcut: the restore rehearsal seeds the old database with plain SQL shaped like the app tables, because neither Django version could seed postgres:12 (see above).
+
+## Shortcuts
 - A3 as originally written could not pass: CPython resolves `-W` categories before site-packages are importable, so the Django warning class was always rejected. With the user's approval the test now sets `warnings.simplefilter('error', RemovedInDjango60Warning)` inside Python and runs `manage.py check` through `runpy`, and asserts "System check identified no issues". It passes.
 - `dna_features_viewer` stays: `container/domain/Process/proteininfo.py` uses its GraphicRecord and GraphicFeature classes for the protein plots, and replacing them is out of scope. It requires biopython, so biopython 1.88 stays installed. With the user's approval the A2 test no longer lists biopython as a removed package. A2 passes against the open Dependabot alerts.
 - The verify image still installs pytest-cov 4.1.0, coverage 7.2.7 and radon 6.0.1; they work on 3.12.
@@ -45,5 +71,31 @@ Start commit:
 
 ## Phase 3
 Start commit: 
+
+## Phase 3 (laptop)
+
+### Results
+- docker-compose.yml: `postgres:16` and volume `postgres16_data` (the old `postgres_data` is untouched). README has a note pointing at `POSTGRES-RUNBOOK.md`.
+- Restore rehearsal (`.claude/skills/verify-repo/scripts/restore_rehearsal.sh`): a seeded postgres:12.0 container is dumped with `pg_dumpall` and restored into postgres:16; PostgreSQL 16.16 reports back the seeded `domain_neasesavedrun` row and 1000 rows of `ppi_data_rehearsal`, and Django 5.2 reads them. Exit 0.
+- Two findings from the rehearsal, both in the runbook: Django 5.2 refuses PostgreSQL 12 ("PostgreSQL 14 or later is required"), so switching back needs the master code and the py37 images; and the md5 password hash in the dump is rejected by PostgreSQL 16, so the password must be set again after the restore.
+- Mutation: `mutation.sh master` runs mutmut 3.10.0 in the digger-verify image (one worker, 5 GB cap, only fast-test-covered lines, 1200 s budget). First full run against master (budget then 1500 s, stopped by the budget): 449 evaluated, 284 killed, 165 survived, 26 without a covering test, score 0.63. The score is informational (minimum 0.70). The first attempt without the covered-lines filter and with several workers crashed the laptop (memory).
+- pytest.ini: `norecursedirs = mutants` so the Stop hook does not collect mutmut's copy.
+
+### Final alert audit (open Dependabot alerts of daisybio/DIGGER against `pip list` of digger-web)
+| package | installed | highest patched | alerts | status |
+|---|---|---|---|---|
+| biopython | 1.88 | none | 1 | GHSA-x3vf-39hj-gxr4 affects <= 1.86 only, so 1.88 is outside the range |
+| certifi | 2026.11.20 | 2026.10.18 | 2 | fixed |
+| django | 5.2.20 | 5.2.17 | 14 | fixed |
+| gunicorn | 27.0.1 | 22.0.0 | 2 | fixed |
+| idna | 3.22 | 3.15 | 2 | fixed |
+| numpy | 2.5.5 | 1.22 | 2 | fixed |
+| pillow | 13.0.0 | 13.0.0 | 54 | fixed |
+| requests | 2.34.2 | 2.33.0 | 4 | fixed |
+| sqlparse | 0.6.1 | 0.6.0 | 7 | fixed |
+| tqdm | 4.70.1 | 4.66.3 | 1 | fixed |
+| urllib3 | 2.8.0 | 2.8.0 | 10 | fixed |
+
+Shortcut: the restore rehearsal seeds the old database with plain SQL shaped like the app tables, because neither Django version could seed postgres:12 (see above).
 
 ## Shortcuts

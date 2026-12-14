@@ -3,3 +3,4 @@
 ARG BASE=digger-web
 FROM ${BASE}
 RUN pip install --no-cache-dir pytest-cov==4.1.0 coverage==7.2.7 radon==6.0.1
+RUN pip install --no-cache-dir mutmut==3.10.0

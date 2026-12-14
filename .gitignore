@@ -229,3 +229,4 @@ container/nease_events
 .claude/.cache/
 .claude/settings.local.json
 mutants/
+container/pyproject.toml
