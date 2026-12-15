@@ -134,3 +134,14 @@ Consider (user decides):
 Dismiss:
 9. A2 and biopython: user-approved exception, installed 1.88 is outside the advisory range (see audit).
 10. Preprocess port against the SPEC scope exclusion: the user asked for it in this session; smoke tests used synthetic inputs, recorded under Shortcuts.
+
+## Follow-up after the final verification
+
+- A3 in SPEC.md now describes the `runpy` check that the test actually runs, as approved.
+- NEASE `classic_enrich` was run through `run_nease` in the verify image. `KEGG_2026`, `Reactome_Pathways_2024` and `WikiPathways_2024_Human` are all listed by `gp.get_library_name('human')`. With the 56 spliced genes of `Standard.tsv` all three return 0 rows. With a list of 16 cancer genes they return 148, 490 and 300 rows, so the path works.
+- The golden digest no longer sorts the characters of numeric cells, so a changed number now changes the hash. The golden file was regenerated once with the new digest on master code (Python 3.7, in the `digger-verify:py37` image). Two of the tables changed their hash. The upgraded stack (Python 3.12, pandas 2) produces the same golden twice in a row, so the numeric NEASE output is identical across the upgrade. Because the golden file now differs from the file on master, A5 compares the working tree with HEAD instead of master.
+- Acceptance tests A2, A3, A8, A9 and A10 were not rerun on the last commit: the laptop ran out of memory and the run was stopped. They last passed before cdf40d5, and the changes since then are the settings test, the runbook and the scripts listed above.
+
+## Shortcuts (follow-up)
+
+- The A5 baseline is now HEAD, so the check proves that the run does not rewrite the golden, and the link to master rests on the one regeneration described above.

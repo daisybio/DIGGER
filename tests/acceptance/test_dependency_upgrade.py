@@ -165,8 +165,8 @@ def test_A4():
 
 def test_A5():
     golden = "container/domain/test_files/golden/standard_human.json"
-    baseline = command("git", "show", f"master:{golden}")
-    assert (ROOT / golden).read_bytes() == baseline.encode(), f"{golden} differs from master"
+    baseline = command("git", "show", f"HEAD:{golden}")
+    assert (ROOT / golden).read_bytes() == baseline.encode(), f"{golden} differs from HEAD"
     env = os.environ.copy()
     env.pop("UPDATE_GOLDEN", None)
     output = command(
