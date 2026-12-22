@@ -402,45 +402,45 @@ def transcript(request, P_id, organism):
     return render(request, 'visualization/transcript.html', context)
 
 
+def _strip_version(ensembl_id):
+    return re.split(r'[+%.]', ensembl_id)[0]
+
+
+def _redirect_to_multiple_queries(search_query, organism, origin):
+    """None if the input holds a single query."""
+    if "," not in search_query:
+        return None
+    url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
+    return redirect(f"{url}?origin={origin}")
+
+
+def _redirect_to_transcript_or_gene(search_query, organism, origin):
+    """Resolve Ensembl IDs, gene symbols and comma-separated lists of them; None if nothing matches."""
+    response = _redirect_to_multiple_queries(search_query, organism, origin)
+    if response:
+        return response
+
+    ensembl_id = _strip_version(queries.gene_id_of_symbol(search_query, organism) or search_query)
+    if re.match(r'ENS\w*[TP]\d+$', ensembl_id):
+        return redirect(transcript, organism=organism, P_id=ensembl_id)
+    if re.match(r'ENS\w*G\d+$', ensembl_id):
+        return redirect(gene, organism=organism, gene_ID=ensembl_id)
+    return None
+
+
 # isoform_level search box
 def isoform_level(request):
+    msg = {}
     if "search" in request.GET:  # If the form is submitted
-        # Get and sanitize the search_query
-        search_query = request.GET['search'].strip()
-
-        # Get organism (human, mouse)
+        search = request.GET['search'].strip()
         organism = request.GET.get('organism', None)
         _check_organism(organism)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=isoform-level")
+        response = _redirect_to_transcript_or_gene(search, organism, 'isoform-level')
+        if response:
+            return response
 
-        # Try and parse the search_query as gene name from the database
-        search_query = queries.gene_id_of_symbol(search_query, organism) or search_query
-
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
-
-        # regex to check if search query starts with ENS and ends with T or P
-        if re.match(r'ENS\w*[T,P]\d+$', search_query):
-            logger.debug("User input is a protein")
-            return redirect(transcript, P_id=search_query, organism=organism)
-
-        elif re.match(r'ENS\w*G\d+$', search_query):
-            logger.debug("User input is a gene")
-            return redirect(gene, gene_ID=search_query, organism=organism)
-
-        search = request.GET['search'].strip()
-        if "~" in search:
-            search = ", ".join(search.split("~"))
-        msg = {"error": f"No database entries contain {search}."}
-
-    else:
-        msg = {}
+        msg = {"error": f"No database entries contain {search.replace('~', ', ')}."}
 
     return render(request, 'setup/isoform_level.html', msg)
 
@@ -450,20 +450,14 @@ def exon_level(request):
     msg = {"error": "No entries found in our database for your search query."}
     if "search" in request.GET:  # If the form is submitted
         # Input and Exon ID
-        search_query = request.GET['search']
         organism = request.GET.get('organism', None)
         _check_organism(organism)
-        search_query = search_query.replace(" ", "")
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
+        search_query = _strip_version(request.GET['search'].replace(" ", ""))
         logger.debug("Exon search: %s", search_query)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=exon-level")
+        response = _redirect_to_multiple_queries(search_query, organism, 'exon-level')
+        if response:
+            return response
 
         if re.match(r'ENS\w*[E]\d+$', search_query):
             return redirect(exon, organism=organism, exon_ID=search_query)
@@ -504,30 +498,12 @@ def exon_level(request):
                                                                           'info': 'The exon is not in the database'})
     elif "search 3" in request.GET:  # If option 3 is selected
 
-        # Get and sanitize the search_query
-        search_query = request.GET['search 3'].strip()
         organism = request.GET.get('organism', None)
         _check_organism(organism)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=exon-level")
-
-        search_query = queries.gene_id_of_symbol(search_query, organism) or search_query
-
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
-
-        # Input search is a protein:
-        if re.match(r'ENS\w*[TP]\d+$', search_query):
-            return redirect(transcript, organism=organism, P_id=search_query)
-
-        # Input search is a gene:
-        elif re.match(r'ENS\w*G\d+$', search_query):
-            return redirect(gene, organism=organism, gene_ID=search_query)
+        response = _redirect_to_transcript_or_gene(request.GET['search 3'].strip(), organism, 'exon-level')
+        if response:
+            return response
 
     else:
         msg = {}
