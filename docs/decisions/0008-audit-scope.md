@@ -12,4 +12,4 @@ NEASE keeps running inside the web request. Phases 1 to 3 are delivered on one b
 - Include phase 4 – mixes restructuring with behaviour changes and makes a server problem harder to trace.
 
 ## Consequences
-Ten simultaneous long runs can still occupy all request threads. Revisit the queue if that happens.
+Ten simultaneous long runs can still occupy all request threads. Revisit the queue if that happens. The findings for phase 4 are kept in `docs/work/code-structure/NOTES.md`.
