@@ -67,9 +67,9 @@
             <!-- Download data -->
             <div style="text-align: center;" class="mt-5">
                 <h4 class="font-weight-light">Download the generated subnetwork with scored edges</h4>
-                <a href="{% get_media_prefix %}jobs/networks/{{ ID|safe }}.sif"
+                <a href="{% url 'job-download' organism ID 'sif' %}"
                    class="btn btn-secondary px-4 py-2 btn-sm">Download (SIF format)</a>
-                <a href="{% get_media_prefix %}jobs/networks/{{ ID|safe }}.graphml"
+                <a href="{% url 'job-download' organism ID 'graphml' %}"
                    class="btn btn-secondary px-4 py-2 btn-sm">Download (GraphMl format)</a>
             </div>
         </div>
@@ -92,7 +92,7 @@
             <div style="text-align: center;" class="mt-5">
                 <h4 class="font-weight-light">Download the full table of interactions with interacted
                     domains</h4>
-                <a href="{% get_media_prefix %}jobs/tables/{{ ID|safe }}.csv"
+                <a href="{% url 'job-download' organism ID 'csv' %}"
                    class="btn btn-secondary px-4 py-2 btn-sm">Download Table (CSV format)</a>
             </div>
 

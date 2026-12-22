@@ -1,6 +1,4 @@
 import os
-import pickle
-import random
 import re
 import time
 import timeit
@@ -10,7 +8,7 @@ import pandas as pd
 
 from django.db import connection
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
+from django.http import FileResponse, HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.core import signing
@@ -25,17 +23,12 @@ from .Process import process_data as pr
 from .Process import transcript as tr
 from .Process import gene as g
 from .Process import network_analysis as nt
+from .Process import network_jobs
 from .Process import mutliple_query as mq
 from .Process import process_data as proc_data
 from .Process import nease_output as no
 from .Process.load_data import VALID_ORGANISMS
 from .models import NeaseSavedRun
-
-# --- Create folder
-# Global jobs path
-jobs_path = os.path.join(settings.MEDIA_ROOT, 'jobs')
-if not os.path.exists(jobs_path):
-    os.makedirs(jobs_path)
 
 
 def _check_organism(organism):
@@ -56,10 +49,7 @@ def _redirect_to_id_job(input_query, organism):
     """Store 2-1999 Ensembl IDs as a job and redirect to its result page; None if any ID is invalid."""
     if not (2 <= len(input_query) < 2000) or not all(re.match(r'^ENS\w*[GTP]', e) for e in input_query):
         return None
-    job_num = str(random.randrange(500))
-    with open(f'{jobs_path}/{job_num}.txt', "wb") as fp:
-        pickle.dump(input_query, fp)
-    return redirect(Multi_proteins, organism=organism, job=job_num)
+    return redirect(Multi_proteins, organism=organism, job=network_jobs.save_job(input_query, organism))
 
 
 def receive_token(request):
@@ -731,11 +721,8 @@ def network(request):
                 raise RuntimeError
 
             # and let DIGGER do the magic ;)
-            job_num = str(random.randrange(500))
-            with open(f'{jobs_path}/{job_num}.txt', "wb") as fp:
-                pickle.dump(cut_rows, fp)  # Pickling
-                print(f"Starting network analysis with {len(cut_rows)} rows")
-            return redirect(Multi_proteins, organism=organism, job=job_num)
+            print(f"Starting network analysis with {len(cut_rows)} rows")
+            return redirect(Multi_proteins, organism=organism, job=network_jobs.save_job(cut_rows, organism))
 
         except RuntimeError:
             print("Could not parse uploaded file correctly")
@@ -748,11 +735,29 @@ def network(request):
     })
 
 
+def _job_expired(request):
+    return render(request, 'visualization/no_info.html', {'name': 'your job',
+                                                          'info': 'This job has expired or does not exist. '
+                                                                  'Please run it again.'}, status=404)
+
+
+def job_download(request, organism, job, extension):
+    folder = nt.JOB_FOLDERS.get(extension)
+    if folder is None or network_jobs.load_job(job, organism) is None:
+        return _job_expired(request)
+    try:
+        file = open(os.path.join(folder, f'{job}.{extension}'), 'rb')
+    except FileNotFoundError:
+        return _job_expired(request)
+    return FileResponse(file, as_attachment=True)
+
+
 # network level analysis
-def Multi_proteins(request, organism, job='0'):
+def Multi_proteins(request, organism, job):
     _check_organism(organism)
-    with open(f'{jobs_path}/{job}.txt', "rb") as fp:  # Unpickling
-        inputs = pickle.load(fp)
+    inputs = network_jobs.load_job(job, organism)
+    if inputs is None:
+        return _job_expired(request)
 
     if re.match(r'^ENS\w*G', inputs[0]):
         info = nt.analysis_input_genes(inputs, organism)
@@ -787,6 +792,7 @@ def Multi_proteins(request, organism, job='0'):
         'pv_edges': edges,
         "tab": tb_html,
         'ID': job,
+        'organism': organism,
         "genes_number": len(missing),
         "isoforms_num": num_isoforms,
         'interacted_nodes': len(nodes),
@@ -1019,10 +1025,10 @@ def nease_extra_functions(request):
                 return HttpResponse("No duration provided", status=400)
             out_table = no.change_save_timing(run_id, duration)
         else:
-            return HttpResponse(f"Unknown function: {function_name}", status=400)
+            return HttpResponse(escape(f"Unknown function: {function_name}"), status=400)
     except Exception as e:
         traceback.print_exc()
-        return HttpResponse(f"Error: {str(e)}", status=500)
+        return HttpResponse(escape(f"Error: {str(e)}"), status=500)
 
     if isinstance(out_table, pd.DataFrame):
         return HttpResponse(out_table.to_html(table_id=f"{function_name}_{table_name}",

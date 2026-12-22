@@ -34,7 +34,7 @@ Extending with a new organism's DDIs: `conda env create -f DIGGER_env.yml`, then
 ### Two parallel data stores (this is the key thing to understand)
 Biological data does **not** live in the Django ORM. There are only three ORM models (`Gene`, `Domain`, `NeaseSavedRun` in `domain/models.py`). The real data is served two ways, and **both must be populated per organism**:
 
-1. **In-memory pickle graphs**, loaded once at import time by `domain/Process/load_data.py`. It scans `domain/data/`, and for each organism folder builds entries in module-level dicts (`PPI_all`, `g2d_all`, `protein_all`, `DDI_all`, `DomainG_all`, `gid2name_all`). Used for graph/network operations (networkx).
+1. **In-memory pickle graphs**, loaded once at import time by `domain/Process/load_data.py`. It scans `domain/data/`, and for each organism folder builds entries in module-level dicts (`PPI_all`, `g2d_all`, `DDI_all`, `DomainG_all`, `gid2name_all`, and ID lookups such as `transcript_to_gene_all`). Used for graph/network operations (networkx). `wsgi.py` loads them before gunicorn forks, so all workers and NEASE share them: never modify them in place (ADR 0009).
 2. **SQL tables**, populated by `manage.py import_datasets`, which bulk-loads per-organism CSVs (`PPI_interface_mapped_to_exon.csv`, `final.csv`, `gene_info.csv`, `gene_name2entrez_id.csv`, `Pfam-A.clans.tsv`) into tables named `ppi_data_<trivial>`, `exons_to_domains_data_<trivial>`, etc. The `Process/` modules query these with `pd.read_sql_query(..., con=settings.DATABASE_ENGINE)` — raw SQL through SQLAlchemy, not the ORM.
 
 ### Organism naming convention

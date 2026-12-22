@@ -8,12 +8,11 @@ import os
 import mygene
 import requests, sys
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from django.conf import settings
-from django.db import connection
 
-from domain.Process.load_data import gid2name_all
+from domain.Process.load_data import gid2name_all, pfam_names
 
 server = "http://rest.ensembl.org"
 cwd = os.getcwd()
@@ -120,15 +119,7 @@ def gene_to_all_transcripts(gene_ID, organism):
 
 
 def Domain_name(Pfam_id):
-    with connection.cursor() as cursor:
-        # currently this is only domain_domain_human since we only have human data
-        cursor.execute("SELECT symbol, Description FROM domain_domain_human WHERE pfam_id = %s", [Pfam_id])
-        row = cursor.fetchone()
-
-    if row is None:
-        return '-', '-'
-    else:
-        return row[0], row[1]
+    return pfam_names.get(Pfam_id, ('-', '-'))
 
 
 # not used now
@@ -148,21 +139,34 @@ def gene_to_all_transcripts_online(gene_ID):
 # used    !!!!
 
 
+def _rows_of_transcripts(columns, table, transcript_ids, organism):
+    query = text(f"""
+            SELECT {columns}
+            FROM {table}_{organism}
+            WHERE "Transcript stable ID" IN :transcript_ids
+            """).bindparams(bindparam('transcript_ids', expanding=True))
+    return pd.read_sql_query(sql=query, con=engine, params={'transcript_ids': list(transcript_ids)})
+
+
+def tranIDs_convert(transcript_ids, organism):
+    """Gene information of every known transcript, read with one query."""
+    tdata = _rows_of_transcripts('*', 'gene_info', transcript_ids, organism)
+    return {transcript: _gene_info(rows) for transcript, rows in tdata.groupby('Transcript stable ID', sort=False)}
+
+
 def tranID_convert(Ensemble_transID, organism):
-    print('converting ID...', Ensemble_transID)
-    query = """
-            SELECT * 
-            FROM gene_info_""" + organism + """
-            WHERE "Transcript stable ID"=:Ensemble_transID 
-            """
-    tdata = pd.read_sql_query(sql=text(query), con=engine, params={'Ensemble_transID': Ensemble_transID})
+    return tranIDs_convert([Ensemble_transID], organism).get(Ensemble_transID, 0)
 
-    # df_filter = gene_info['Transcript stable ID'].isin([Ensemble_transID])
-    # tdata=gene_info[df_filter]
 
-    # No domain or wrong entry
-    if len(tdata) == 0: return 0
+def transcript_pfams(transcript_ids, organism):
+    """Sorted Pfam IDs of every transcript that has exons, read with one query."""
+    tdata = _rows_of_transcripts('DISTINCT "Transcript stable ID", "Pfam ID"', 'exons_to_domains_data',
+                                 transcript_ids, organism)
+    return {transcript: sorted(pfams.dropna())
+            for transcript, pfams in tdata.groupby('Transcript stable ID')['Pfam ID']}
 
+
+def _gene_info(tdata):
     try:
         Ensemble_geneID = tdata["Gene stable ID"].unique()[0]
 
@@ -179,7 +183,8 @@ def tranID_convert(Ensemble_transID, organism):
         entrezID = tdata["NCBI gene ID"].unique()[0]
         entrezID = str(int(tdata["NCBI gene ID"].unique()[0]))
 
-    except TypeError:
+    # A gene without an NCBI ID is NaN here, which int() rejects with a ValueError.
+    except (TypeError, ValueError):
         entrezID = False
 
     try:

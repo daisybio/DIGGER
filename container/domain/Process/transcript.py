@@ -1,5 +1,5 @@
 import os
-
+from collections import defaultdict
 
 from domain.Process import process_data as pr
 from domain.Process import exonstodomain as exd
@@ -9,14 +9,8 @@ from domain.Process.load_data import DomainG_all, PPI_all, g2d_all
 import pandas as pd
 from django.urls import reverse
 
-from sqlalchemy import text
-
 from django.conf import settings
 from django.db import connection
-
-
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
 
 # --- Create folder
 # Global table path
@@ -138,28 +132,15 @@ def Protein_view(P_id, organism):
         ID = []
         name = []
         pfams = []
+        pfams_of = pr.transcript_pfams(transcripts, organism)
+        info_of = pr.tranIDs_convert(transcripts, organism)
 
         for tr in transcripts:
-
-            query = """
-              SELECT * 
-              FROM exons_to_domains_data_""" + organism + """
-              WHERE "Transcript stable ID"=:transcript_id 
-              """
-            tdata = pd.read_sql_query(sql=text(query), con=engine, params={'transcript_id': tr})
-
-            # tdata=tdata.drop(columns=["Unnamed: 0"]).drop_duplicates()
-
-            # df_filter = pr.data['Transcript stable ID'].isin([tr])
-            # tdata=pr.data[df_filter]
-
-            if len(tdata) != 0:
+            if tr in pfams_of:
                 ID.append(tr)
-                name.append(pr.tranID_convert(tr, organism)[0])
+                name.append(info_of[tr][0])
 
-                p = tdata["Pfam ID"].unique()
-                p = p[~pd.isnull(p)]
-                p = sorted(p)
+                p = pfams_of[tr]
                 p = [nt.link(x) for x in p]
                 pfams.append(', '.join(p))
 
@@ -182,26 +163,31 @@ def Protein_view(P_id, organism):
         trID, p, df_missed, pd_interaction, pd_isoforms, co_partners
 
 
-def Interacted_domain(p, g, entrezID, missing_domain):
+def edges_by_protein(g):
+    grouped = defaultdict(list)
+    for e in g.edges(data=True):
+        for protein in {e[0].split('/')[0], e[1].split('/')[0]}:
+            grouped[protein].append(e)
+    return grouped
+
+
+def Interacted_domain(protein_edges, entrezID, missing_domain):
     # Search for interacted domains
     edges = []
     DDI_edges = []
     lost_edges = []
     DDI_edges2 = []
     lost_edges2 = []
-    for e in g.edges(data=True):
-        gene1 = e[0].split('/')[0]
-        gene2 = e[1].split('/')[0]
-        if p in [gene1, gene2]:
-            if edge_dashes(e, entrezID, missing_domain)[0] != 'false':
-                lost_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
-                lost_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
-                edges.append(e)
+    for e in protein_edges:
+        if edge_dashes(e, entrezID, missing_domain)[0] != 'false':
+            lost_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
+            lost_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
+            edges.append(e)
 
-            elif len(e[0].split('/')) == 2 and len(e[1].split('/')) == 2:
-                DDI_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
-                DDI_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
-                edges.append(e)
+        elif len(e[0].split('/')) == 2 and len(e[1].split('/')) == 2:
+            DDI_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
+            DDI_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
+            edges.append(e)
     return edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2
 
 
@@ -215,12 +201,13 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
     perc = []
     status = []
     predicted = []
+    protein_edges = edges_by_protein(g)
     for protein in protein_with_DDI:
         # select first protein
         if protein != entrezID:
             # Search for interacted domains
-            edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2 = Interacted_domain(protein, g, entrezID,
-                                                                                      missing_domain)
+            edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2 = Interacted_domain(protein_edges[protein],
+                                                                                      entrezID, missing_domain)
 
             # check if any edge 'confidence' is original and add to the list
             curr_predicted = set()

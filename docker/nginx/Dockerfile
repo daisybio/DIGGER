@@ -1,4 +1,4 @@
-FROM nginx:1.17.5
+FROM nginx:1.30.9
 
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf.template /etc/nginx/conf.d

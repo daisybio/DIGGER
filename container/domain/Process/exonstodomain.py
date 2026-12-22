@@ -195,13 +195,9 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
     if len(partners) != 0:
         partners = set(partners + tr_2['Transcript stable ID_x'].unique().tolist())
 
-        if len(partners) != 0:
-            for x in partners:
-                try:
-                    partner_dict[x] = pr.tranID_convert(x, organism)[3]
-                    co_partners.append(partner_dict[x])
-                except TypeError:
-                    pass
+        for x, gene_info in pr.tranIDs_convert(partners, organism).items():
+            partner_dict[x] = gene_info[3]
+            co_partners.append(partner_dict[x])
 
         # get unique exons where we extract the domains
         unqiue_exons = set(tr_1['Exon stable ID_y'].unique().tolist() + tr_2['Exon stable ID_x'].unique().tolist() +

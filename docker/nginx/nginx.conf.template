@@ -8,9 +8,19 @@ upstream DIGGER_web {
 server {
 
     listen 80;
-    client_max_body_size 0;
+    client_max_body_size 105m;
 
     underscores_in_headers on;
+
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    # The proxy in front of this one may use HTTP/1.0 and add a Via header; gzip skips both by default.
+    gzip_http_version 1.0;
+    gzip_proxied any;
+    # HTML is always included. nginx has no type for CSV, SIF and GraphML and serves them as octet-stream.
+    gzip_types text/css text/javascript application/javascript application/json text/csv application/octet-stream;
 
 
     location / {
@@ -33,6 +43,11 @@ server {
     # This url has to be the same as in the django config 'MEDIA_URL'
     location ${NGINX_PUBLISHED_PATH}/media/ {
         alias /data/digger/run/media/;
+    }
+
+    # Django serves the files of network jobs, because it knows whether the job has expired.
+    location ${NGINX_PUBLISHED_PATH}/media/jobs/ {
+        return 404;
     }
 
 }

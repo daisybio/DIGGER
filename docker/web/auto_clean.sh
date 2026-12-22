@@ -1,28 +1,44 @@
 #!/bin/bash
-# This script is used to clean the files in the subdirectories of /code/nease_events, /code/run/media directories + any subdirectory
-# The script is scheduled to run every day at 00:00 using a cron job
+# Deletes old NEASE runs, network jobs and media files. Runs every day at 00:00 as a cron job.
+# Usage: auto_clean.sh [--dry-run]   (--dry-run lists the files and deletes nothing)
+# DIGGER_ROOT overrides the project root, which is /code in the web container.
+set -euo pipefail
 
-# define the different folders that should be cleaned
-FOLDER_ONE="zero_days"
-FOLDER_TWO="seven_days"
-FOLDER_THREE="thirtyone_days"
-FOLDER_FOUR="onehundredeightysix_days"
-FOLDERS=($FOLDER_ONE $FOLDER_TWO $FOLDER_THREE $FOLDER_FOUR)
+DELETE=(-delete)
+case "${1:-}" in
+    "") ;;
+    --dry-run) DELETE=() ;;
+    *) echo "Usage: auto_clean.sh [--dry-run]" >&2; exit 2 ;;
+esac
 
-# define the number of days after which the files should be deleted
-ONE_DELETE_AFTER=0
-TWO_DELETE_AFTER=7
-THREE_DELETE_AFTER=31
-FOUR_DELETE_AFTER=186
-DELETION_TIMES=($ONE_DELETE_AFTER $TWO_DELETE_AFTER $THREE_DELETE_AFTER $FOUR_DELETE_AFTER)
+ROOT="${DIGGER_ROOT:-/code}"
+EVENTS="$ROOT/nease_events"
+MEDIA="$ROOT/run/media"
 
-# Loop over the folders and deletion times
-for i in "${!FOLDERS[@]}"; do
-    # Find and delete files in the corresponding /code/nease_events directory
-    echo "Found $(find /code/nease_events/${FOLDERS[$i]} -type f -mtime +${DELETION_TIMES[$i]} | wc -l) files to delete, as they are older than ${DELETION_TIMES[$i]} days."
-    find /code/nease_events/${FOLDERS[$i]} -type f -mtime +${DELETION_TIMES[$i]} -delete
-done
+# Without the list of eternal runs, their tables and plots would look like any other old file.
+# The slash makes find follow a symlink and fail on a file; otherwise it would report an empty folder.
+if ! eternal_runs=$(find "$EVENTS/eternal/" -type f -name '*.pkl' -printf '%f\n'); then
+    echo "Cannot read $EVENTS/eternal, nothing was deleted." >&2
+    exit 1
+fi
+KEEP=()
+while read -r file; do
+    if [ -n "$file" ]; then KEEP+=(-not -name "${file%.pkl}*"); fi
+done <<< "$eternal_runs"
 
-# Find and delete files in /code/run/media directory
-echo "Found $(find /code/run/media -type f -mtime +FOUR_DELETE_AFTER | wc -l) files to delete"
-find /code/run/media -type f -mtime +FOUR_DELETE_AFTER -delete
+# clean FOLDER DAYS [FIND_TESTS...]
+clean() {
+    local folder=$1 days=$2
+    shift 2
+    [ -d "$folder" ] || return 0
+    echo "Files in $folder older than $days days:"
+    find "$folder" -type f -mtime "+$days" "$@" -print "${DELETE[@]}"
+}
+
+clean "$EVENTS/zero_days" 0
+clean "$EVENTS/seven_days" 7
+clean "$EVENTS/thirtyone_days" 31
+clean "$EVENTS/onehundredeightysix_days" 186
+clean "$ROOT/run/jobs" 31
+clean "$MEDIA/jobs" 31
+clean "$MEDIA" 186 -not -path "$MEDIA/README" -not -path "$MEDIA/jobs/*" "${KEEP[@]}"

@@ -15,6 +15,12 @@ function removeExpiredData(key) {
     }
 }
 
+function escapeHtml(text) {
+    const element = document.createElement('div');
+    element.textContent = text;
+    return element.innerHTML.replaceAll('"', '&quot;');
+}
+
 // Function to create an HTML template
 function createHtmlTemplate(data) {
     // subtract 7 days from the expiry date
@@ -25,13 +31,14 @@ function createHtmlTemplate(data) {
     return `
      <div class="row">
       <div class="col-md-12 my-1">
-        <div class="card previous-card" onclick="prevAnalysis('${data.value}', '${data.name}')">
+        <div class="card previous-card" data-run="${escapeHtml(data.value)}" data-name="${escapeHtml(data.name)}"
+             onclick="prevAnalysis(this.dataset.run, this.dataset.name)">
           <div class="card-body">
-            <h6 class="card-title" style="display: inline; font-weight: bold">${data.name}</h6>
+            <h6 class="card-title" style="display: inline; font-weight: bold">${escapeHtml(data.name)}</h6>
             <p class="card-text mx-1" style="display: inline; color: gray">●</p>
             <p class="card-text" style="display: inline; color: gray">${formattedDate}</p>
             <p class="card-text mx-1" style="display: inline; color: gray">●</p>
-            <p class="card-text" style="display: inline; color: gray">${data.value}</p>
+            <p class="card-text" style="display: inline; color: gray">${escapeHtml(data.value)}</p>
           </div>
         </div>
       </div>
