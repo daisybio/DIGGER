@@ -6,16 +6,13 @@ import numpy as np
 
 from django.conf import settings
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process import exonstodomain as exd
 from domain.Process import transcript as tr
 from domain.Process import gene as g
-from sqlalchemy import text, bindparam
 from django.urls import reverse
 
 logger = logging.getLogger(__name__)
-
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
 
 # --- Create folder
 # Global table path
@@ -25,13 +22,7 @@ if not os.path.exists(table_path):
 
 
 def input_exon(exon_ID, organism):
-    query = """
-    SELECT * 
-    FROM exons_to_domains_data_""" + organism + """ 
-    WHERE "Exon stable ID"=:exon_ID 
-    ORDER BY "Exon rank in transcript"
-    """
-    tb = pd.read_sql_query(sql=text(query), con=engine, params={'exon_ID': exon_ID})
+    tb = queries.transcripts_of_exon(exon_ID, organism)
 
     transcripts = tb['Transcript stable ID'].unique()
 
@@ -154,20 +145,8 @@ def vis_exon(missing_domain, entrezID, gene_name, ExonID, organism):
 
 
 def PPI_inter(exon_ID, gene_name, organism):
-    # --- Get tables from database
-    query = """
-            SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-            FROM ppi_data_""" + organism + """ 
-            WHERE "Exon stable ID_x"=:exon_id
-            """
-    p1 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID})
-
-    query = """
-            SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-            FROM ppi_data_""" + organism + """  
-            WHERE "Exon stable ID_y"=:exon_id
-            """
-    p2 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID})
+    p1 = queries.interfaces_of_exon(exon_ID, 'x', organism)
+    p2 = queries.interfaces_of_exon(exon_ID, 'y', organism)
 
     p2 = p2[['Transcript stable ID_y', 'u_ac_2', 'Transcript stable ID_x', 'u_ac_1']]
     p2 = p2.rename(columns={
@@ -210,13 +189,7 @@ def PPI_inter(exon_ID, gene_name, organism):
 def tr_to_names(list_tr, organism):
     if len(list_tr) == 0:
         return []
-    # One query for all transcripts (previously one query per transcript = N+1).
-    query = text("""
-                SELECT "Transcript stable ID", "Transcript name"
-                FROM gene_info_""" + organism + """
-                WHERE "Transcript stable ID" IN :transcript_ids
-                """).bindparams(bindparam('transcript_ids', expanding=True))
-    tb = pd.read_sql_query(sql=query, con=engine, params={'transcript_ids': list(list_tr)})
+    tb = queries.names_of_transcripts(list_tr, organism)
     # Transcript name is functionally determined by the ID, so one row per ID is enough.
     names_by_id = dict(zip(tb["Transcript stable ID"], tb["Transcript name"]))
     return [names_by_id[tr].split('-')[0] for tr in list_tr]
@@ -224,13 +197,7 @@ def tr_to_names(list_tr, organism):
 
 def exon_table(exon_ID, organism, to_html=True):
     logger.debug("Getting exon info")
-    query = """
-    SELECT * 
-    FROM exons_to_domains_data_""" + organism + """ 
-    WHERE "Exon stable ID"=:exon_ID 
-    ORDER BY "Exon rank in transcript"
-    """
-    tb = pd.read_sql_query(sql=text(query), con=engine, params={'exon_ID': exon_ID})
+    tb = queries.transcripts_of_exon(exon_ID, organism)
 
     transcripts = tb['Transcript stable ID'].unique()
 

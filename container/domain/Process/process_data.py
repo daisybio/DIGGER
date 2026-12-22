@@ -6,16 +6,10 @@ import pandas as pd
 import numpy as np
 import os
 
-from sqlalchemy import bindparam, text
-
-from django.conf import settings
-
+from domain.Process import queries
 from domain.Process.load_data import gid2name_all, pfam_names
 
 cwd = os.getcwd()
-
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
 
 
 # invert gid2name_all for every organism
@@ -37,14 +31,7 @@ def transcript(transcript_ID, organism):
     # D: mapping coding exons to their respective protein domains
     # uniaue domains in the protein
 
-    query = """
-            SELECT * 
-            FROM exons_to_domains_data_""" + organism + """
-            WHERE "Transcript stable ID"=:transcript_id 
-            ORDER BY "Exon rank in transcript"
-            """
-
-    tdata = pd.read_sql_query(sql=text(query), con=engine, params={'transcript_id': transcript_ID})
+    tdata = queries.exons_of_transcript(transcript_ID, organism)
 
     exons = tdata.drop(columns=["Pfam ID", "Pfam start", "Pfam end"]).drop_duplicates()
     D = tdata[tdata["Pfam ID"].notna()].drop_duplicates()
@@ -53,34 +40,16 @@ def transcript(transcript_ID, organism):
 
 
 def gene_to_all_transcripts(gene_ID, organism):
-    query = """
-            SELECT DISTINCT "Transcript stable ID" 
-            FROM gene_info_""" + organism + """
-            WHERE "Gene stable ID"=:Gene
-            """
-    tdata = pd.read_sql_query(sql=text(query), con=engine, params={'Gene': gene_ID})["Transcript stable ID"]
-
-    tdata = tdata.unique()
-
-    return tdata
+    return queries.transcripts_of_gene(gene_ID, organism)["Transcript stable ID"].unique()
 
 
 def Domain_name(Pfam_id):
     return pfam_names.get(Pfam_id, ('-', '-'))
 
 
-def _rows_of_transcripts(columns, table, transcript_ids, organism):
-    query = text(f"""
-            SELECT {columns}
-            FROM {table}_{organism}
-            WHERE "Transcript stable ID" IN :transcript_ids
-            """).bindparams(bindparam('transcript_ids', expanding=True))
-    return pd.read_sql_query(sql=query, con=engine, params={'transcript_ids': list(transcript_ids)})
-
-
 def tranIDs_convert(transcript_ids, organism):
     """Gene information of every known transcript, read with one query."""
-    tdata = _rows_of_transcripts('*', 'gene_info', transcript_ids, organism)
+    tdata = queries.gene_info_of_transcripts(transcript_ids, organism)
     return {transcript: _gene_info(rows) for transcript, rows in tdata.groupby('Transcript stable ID', sort=False)}
 
 
@@ -90,8 +59,7 @@ def tranID_convert(Ensemble_transID, organism):
 
 def transcript_pfams(transcript_ids, organism):
     """Sorted Pfam IDs of every transcript that has exons, read with one query."""
-    tdata = _rows_of_transcripts('DISTINCT "Transcript stable ID", "Pfam ID"', 'exons_to_domains_data',
-                                 transcript_ids, organism)
+    tdata = queries.pfams_of_transcripts(transcript_ids, organism)
     return {transcript: sorted(pfams.dropna())
             for transcript, pfams in tdata.groupby('Transcript stable ID')['Pfam ID']}
 
@@ -130,15 +98,7 @@ def _gene_info(tdata):
 def coordinate_to_exonID(gene_id, s1, e1, organism):
     exon_id = []
 
-    query = """
-                        SELECT * 
-                        FROM exons_to_domains_data_""" + organism + """ 
-                        WHERE "Transcript stable ID" IN
-                            (SELECT DISTINCT "Transcript stable ID" 
-                            FROM gene_info_""" + organism + """ 
-                            WHERE "Gene stable ID"=:gene_id )
-                        """
-    df = pd.read_sql_query(sql=text(query), con=engine, params={'gene_id': gene_id})
+    df = queries.exons_of_gene(gene_id, organism)
 
     for index, row in df.iterrows():
         s2, e2 = row["Genomic coding start"], row["Genomic coding end"]

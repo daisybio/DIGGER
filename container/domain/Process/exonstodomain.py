@@ -12,14 +12,11 @@ import os
 
 from django.conf import settings
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process.load_data import DomainG_all as Graphs
-from sqlalchemy import text
 from django.urls import reverse
 
 logger = logging.getLogger(__name__)
-
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
 
 
 # load the network
@@ -169,21 +166,11 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
     text_edges = []
     partners = []
 
-    query = """
-                  SELECT * 
-                  FROM ppi_data_""" + organism + """  
-                  WHERE  "Transcript stable ID_x"=:ensemble_trans_id
-                  """
-    tr_1 = pd.read_sql_query(sql=text(query), con=engine, params={'ensemble_trans_id': Ensemble_transID})
+    tr_1 = queries.interfaces_of_transcript(Ensemble_transID, 'x', organism)
 
     partners = tr_1['Transcript stable ID_y'].unique().tolist()
 
-    query = """   
-                  SELECT * 
-                  FROM ppi_data_""" + organism + """  
-                  WHERE "Transcript stable ID_y"=:ensemble_trans_id
-                  """
-    tr_2 = pd.read_sql_query(sql=text(query), con=engine, params={'ensemble_trans_id': Ensemble_transID})
+    tr_2 = queries.interfaces_of_transcript(Ensemble_transID, 'y', organism)
 
     co_partners = []
     partner_dict = {Ensemble_transID: pr.tranID_convert(Ensemble_transID, organism)[3]}
@@ -197,12 +184,7 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
         # get unique exons where we extract the domains
         unqiue_exons = set(tr_1['Exon stable ID_y'].unique().tolist() + tr_2['Exon stable ID_x'].unique().tolist() +
                            tr_1['Exon stable ID_x'].unique().tolist())
-        query = f"""
-        SELECT "Exon stable ID", "Pfam ID"
-        FROM exons_to_domains_data_{organism}
-        WHERE "Exon stable ID" IN ({','.join([f"'{x}'" for x in unqiue_exons])})
-        """
-        domains = pd.read_sql_query(sql=text(query), con=engine)
+        domains = queries.pfams_of_exons(unqiue_exons, organism)
         exon_to_domain = domains.set_index('Exon stable ID').to_dict()['Pfam ID']
 
         edge_tuples = set()

@@ -14,7 +14,7 @@ from sqlalchemy import event
 
 from .nease import nease
 from .Process import process_data as pr
-from .Process import proteininfo
+from .Process import proteininfo, queries
 from .Process.load_data import DomainG_all
 from .test_page_snapshots import PAGES
 
@@ -68,7 +68,7 @@ def test_batched_lookup_matches_single_lookups_and_skips_unknown_ids():
 @pytest.mark.fast
 def test_transcript_without_ncbi_gene_id_does_not_break_the_batch():
     query = 'SELECT "Transcript stable ID" FROM gene_info_human WHERE "NCBI gene ID" IS NULL LIMIT 1'
-    without_id = pd.read_sql_query(query, pr.engine).iloc[0, 0]
+    without_id = pd.read_sql_query(query, queries.engine).iloc[0, 0]
     batch = pr.tranIDs_convert([without_id, "ENST00000269305"], "human")
     assert batch[without_id][3] is False and batch["ENST00000269305"][3] == "7157"
 

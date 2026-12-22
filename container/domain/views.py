@@ -5,7 +5,6 @@ import timeit
 
 import pandas as pd
 
-from django.db import connection
 from django.conf import settings
 from django.http import FileResponse, HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect
@@ -25,6 +24,7 @@ from .Process import network_analysis as nt
 from .Process import network_jobs
 from .Process import mutliple_query as mq
 from .Process import process_data as proc_data
+from .Process import queries
 from .Process import nease_output as no
 from .Process.load_data import VALID_ORGANISMS
 from .models import NeaseSavedRun
@@ -121,13 +121,8 @@ def multiple_queries(request, inputs, organism):
             elif re.match(r'ENS\w*P\d+$', query):
                 transcript_table[query] = tr.transcript_table(query, organism, True)
             else:
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        """SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                        [query])
-                    row = cursor.fetchone()
-                    query_id = row[0] if row else query
-                    transcript_table[query] = g.input_gene(query_id, organism)[0]
+                query_id = queries.gene_id_of_symbol(query, organism) or query
+                transcript_table[query] = g.input_gene(query_id, organism)[0]
         except Exception:
             logger.warning("Could not look up one of the queries", exc_info=True)
             continue
@@ -500,13 +495,7 @@ def isoform_level(request):
             return redirect(f"{url}?origin=isoform-level")
 
         # Try and parse the search_query as gene name from the database
-        with connection.cursor() as cursor:
-            cursor.execute("""SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                           [search_query])
-            row = cursor.fetchone()
-
-        if row:
-            search_query = row[0]
+        search_query = queries.gene_id_of_symbol(search_query, organism) or search_query
 
         search_query = search_query.split("+")[0]
         search_query = search_query.split("%")[0]
@@ -602,13 +591,7 @@ def exon_level(request):
             url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
             return redirect(f"{url}?origin=exon-level")
 
-        with connection.cursor() as cursor:
-            cursor.execute("""SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                           [search_query])
-            row = cursor.fetchone()
-
-        if row:
-            search_query = row[0]
+        search_query = queries.gene_id_of_symbol(search_query, organism) or search_query
 
         search_query = search_query.split("+")[0]
         search_query = search_query.split("%")[0]

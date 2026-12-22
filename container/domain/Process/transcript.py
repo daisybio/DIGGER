@@ -3,6 +3,7 @@ import os
 from collections import defaultdict
 
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process import exonstodomain as exd
 from domain.Process import proteininfo as info
 from domain.Process import network_analysis as nt
@@ -11,7 +12,6 @@ import pandas as pd
 from django.urls import reverse
 
 from django.conf import settings
-from django.db import connection
 
 logger = logging.getLogger(__name__)
 
@@ -370,28 +370,10 @@ def node_label(node, entrezID, tran_name):
 def transcript_table(transcript_id, organism, protein_ID=False):
     if protein_ID:
         transcript_id = nt.pr_to_tr(transcript_id, organism)
-    sql_pfam = f"""SELECT DISTINCT "Pfam ID" FROM exons_to_domains_data_{organism} 
-                   WHERE "Transcript stable ID" = %s"""
-    sql_trans_name = f"""SELECT DISTINCT "Transcript name", "Gene stable ID" FROM gene_info_{organism} 
-                         WHERE "Transcript stable ID" = %s"""
-    trans_pfams = []
-    all_pfams = []
-    transcript_name = ""
-    with connection.cursor() as cursor:
-        cursor.execute(sql_pfam, [transcript_id])
-        pfam = cursor.fetchall()
-        trans_pfams.extend([x[0] for x in pfam if x[0] is not None])
-        cursor.execute(sql_trans_name, [transcript_id])
-        transcript_name, gene = cursor.fetchone()
-        all_transcripts = list(pr.gene_to_all_transcripts(gene, organism))
-        if all_transcripts:
-            # One query for all transcripts of the gene (previously one per transcript = N+1).
-            # Values are bound; %s placeholders are translated to the backend paramstyle by Django.
-            placeholders = ', '.join(['%s'] * len(all_transcripts))
-            sql_all_pfam = f"""SELECT DISTINCT "Pfam ID" FROM exons_to_domains_data_{organism}
-                               WHERE "Transcript stable ID" IN ({placeholders})"""
-            cursor.execute(sql_all_pfam, all_transcripts)
-            all_pfams.extend([x[0] for x in cursor.fetchall() if x[0] is not None])
+    trans_pfams = queries.distinct_pfams([transcript_id], organism)
+    transcript_name, gene = queries.name_and_gene_of_transcript(transcript_id, organism)
+    all_transcripts = list(pr.gene_to_all_transcripts(gene, organism))
+    all_pfams = queries.distinct_pfams(all_transcripts, organism) if all_transcripts else []
     num_missing = len(set(all_pfams) - set(trans_pfams))
     percent_retained = (len(set(all_pfams)) - num_missing) / len(set(all_pfams))
     green_boxes = int(10 * percent_retained)
