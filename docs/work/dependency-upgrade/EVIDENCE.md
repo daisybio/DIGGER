@@ -145,3 +145,20 @@ Dismiss:
 ## Shortcuts (follow-up)
 
 - The A5 baseline is now HEAD, so the check proves that the run does not rewrite the golden, and the link to master rests on the one regeneration described above.
+
+## Deployment on oscar (2026-12-22)
+
+The branch runs in production at https://exbio.wzw.tum.de/digger. Two problems appeared only behind the real proxy, and both are fixed.
+
+1. Every URL under `/digger` returned 404. The likely cause, inferred and not proven, is that Gunicorn 27 ignores the `SCRIPT_NAME` header from the untrusted nginx container. Commit 172969e sets `SCRIPT_NAME` in the web container, and the user confirmed that the pages load again.
+2. Starting a NEASE analysis returned "403 CSRF verification failed". The site answers on both `exbio.wzw.tum.de` and `www.exbio.wzw.tum.de`, but the CSRF fix from the adversarial review trusted only the host in `BASE_URL`, which is the `www.` name. Commit 20f6761 trusts the HTTPS origin of every host in `ALLOWED_HOSTS`.
+
+Checks for the second fix:
+
+- `pytest domain/test_settings_guard.py` in the digger-verify image: 5 passed, including the new test `test_production_csrf_trusts_every_allowed_host`.
+- Live probe: a POST to `/digger/about/` with a valid cookie and token returns 405 when the CSRF check passes and 403 when it fails. For the bare host with its own HTTPS origin, the result was 403 before the fix and 405 after it. The `www.` host returns 405 after the fix. The foreign origin `https://evil.example` still returns 403 on both hosts.
+- The user submitted the analysis on the updated server and reported that it works.
+
+The full test suite and the acceptance tests were not rerun after these two commits.
+
+Still open for the user to decide: which of the unrelated preprocess bugs listed under "Preprocess pipeline" should be fixed.
