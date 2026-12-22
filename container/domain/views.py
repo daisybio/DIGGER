@@ -780,6 +780,41 @@ def Multi_proteins(request, organism, job):
     return render(request, 'visualization/network.html', context)
 
 
+def _nease_result_context(request, save_info, events, info_tables, custom_name):
+    run_id = save_info.run_id
+    tables = {key: value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
+              for key, value in info_tables.items()}
+    return {
+        'input_name': save_info.file_name,
+        'custom_name': custom_name,
+        **events.summary,
+        **tables,
+        'stats': f"{run_id}_thumb.jpg",
+        'stats_full': f"{run_id}.jpg",
+        'shareable_link': request.build_absolute_uri(reverse('nease-analysis')) + "?runId=" + run_id,
+        'run_id': run_id,
+        'current_duration': save_info.saved_for_days,
+        'time_left': save_info.days_left(),
+        'organism': save_info.organism,
+        'input_format': save_info.input_format,
+        'predicted_ddis': save_info.predicted_DDIs,
+        'p_value_cutoff': save_info.p_value_cutoff,
+        'min_delta': save_info.min_delta,
+        'majiq_confidence': save_info.majiq_confidence,
+        'only_ddis': save_info.only_ddis,
+        'remove_not_in_frame': save_info.remove_not_in_frame,
+        'only_divisible_by_3': save_info.only_divisible_by_three,
+        **events.get_databases()
+    }
+
+
+def _render_nease_result(request, context):
+    # the example page includes explanations for the user
+    if request.POST.get('example', None) == 'true':
+        return render(request, 'visualization/nease_result_example.html', context)
+    return render(request, 'visualization/nease_result.html', context)
+
+
 def set_previous_analysis(request, post_request=True):
     if post_request:
         run_id = request.POST.get('previousAnalysis')
@@ -797,40 +832,10 @@ def set_previous_analysis(request, post_request=True):
         context = {'error_msg': str(e)}
         return render(request, 'setup/nease_setup.html', context)
 
-    for key, value in info_tables.items():
-        info_tables[key] = value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
-
     save_info = NeaseSavedRun.objects.get(run_id=run_id)
-    current_duration = save_info.saved_for_days
-    time_left = save_info.days_left()
-
-    context = {
-        'input_name': save_info.file_name,
-        'custom_name': save_info.get_custom_name(),
-        **events.summary,
-        **info_tables,
-        'stats': f"{run_id}_thumb.jpg",
-        'stats_full': f"{run_id}.jpg",
-        'shareable_link': request.build_absolute_uri(reverse('nease-analysis')) + "?runId=" + run_id,
-        'run_id': run_id,
-        'current_duration': current_duration,
-        'time_left': time_left,
-        'organism': save_info.organism,
-        'input_format': save_info.input_format,
-        'predicted_ddis': save_info.predicted_DDIs,
-        'p_value_cutoff': save_info.p_value_cutoff,
-        'min_delta': save_info.min_delta,
-        'majiq_confidence': save_info.majiq_confidence,
-        'only_ddis': save_info.only_ddis,
-        'remove_not_in_frame': save_info.remove_not_in_frame,
-        'only_divisible_by_3': save_info.only_divisible_by_three,
-        **events.get_databases()
-    }
+    context = _nease_result_context(request, save_info, events, info_tables, save_info.get_custom_name())
     try:
-        if request.POST.get('example', None) == 'true':
-            return render(request, 'visualization/nease_result_example.html', context)
-
-        return render(request, 'visualization/nease_result.html', context)
+        return _render_nease_result(request, context)
     except Exception:
         logger.exception("Could not show the saved NEASE run")
         return render(request, 'setup/nease_setup.html', context)
@@ -917,40 +922,9 @@ def setup_nease(request):
                                                    input_data['splicing-events-file'].name,
                                                    custom_name)
 
-        for key, value in info_tables.items():
-            info_tables[key] = value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
-
         save_info = NeaseSavedRun.objects.get(run_id=run_id)
-        current_duration = save_info.saved_for_days
-        time_left = save_info.days_left()
-
-        context = {
-            'input_name': input_data['splicing-events-file'].name,
-            'custom_name': custom_name,
-            **events.summary,
-            **info_tables,
-            'stats': run_id + "_thumb.jpg",
-            'stats_full': run_id + ".jpg",
-            'shareable_link': request.build_absolute_uri(reverse('nease-analysis')) + "?runId=" + run_id,
-            'run_id': run_id,
-            'current_duration': current_duration,
-            'time_left': time_left,
-            'organism': save_info.organism,
-            'input_format': save_info.input_format,
-            'predicted_ddis': save_info.predicted_DDIs,
-            'p_value_cutoff': save_info.p_value_cutoff,
-            'min_delta': save_info.min_delta,
-            'majiq_confidence': save_info.majiq_confidence,
-            'only_ddis': save_info.only_ddis,
-            'remove_not_in_frame': save_info.remove_not_in_frame,
-            'only_divisible_by_3': save_info.only_divisible_by_three,
-            **events.get_databases(),
-        }
-        # return the example page that includes explanations for the user
-        if request.POST.get('example', None) == 'true':
-            return render(request, 'visualization/nease_result_example.html', context)
-
-        return render(request, 'visualization/nease_result.html', context)
+        context = _nease_result_context(request, save_info, events, info_tables, custom_name)
+        return _render_nease_result(request, context)
 
     except Exception as e:
         logger.exception("NEASE run failed")
