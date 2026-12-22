@@ -1,5 +1,5 @@
 # HANDOFF: DIGGER code structure
-Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 3 finished, phase 4 not started · last code commit 8ad52c5 · the commits of phases 2 and 3 are not pushed yet
+Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 3 finished, phase 4 not started · last code commit 8ad52c5 · phases 2 and 3 are pushed (c9741ae), GitHub run 51188363157
 
 ## Done
 - Phase 1: snapshots, recordings of the old code, browser check, GitHub workflow (EVIDENCE.md, "Phase 1").
@@ -11,10 +11,9 @@ Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 3 finis
 - All eight items, human and mouse covered equally, several small commits per large item.
 - The pull request stays a draft until the server test. GitHub Actions run on pull requests only.
 - Any change of an acceptance test needs the user's answer.
-- The crash of the mouse network analysis is not fixed here; it is issue #78.
+- The crash of the mouse network analysis is not fixed here; it is issue #78. The HTTP 500 of exon pages for genes without an NCBI gene ID is issue #79.
 
 ## Open questions
-- Should the HTTP 500 of exon pages for genes without an NCBI gene ID become an issue (EVIDENCE.md, "Phase 3", findings)?
 - `test_A14` may not fit graph data grouped by confidence; see PLAN.md, phase 4.
 
 ## Next step (laptop)

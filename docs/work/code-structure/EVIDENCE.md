@@ -101,7 +101,7 @@ Four commits: 48cc2a8 (named results), 735272f (NEASE result context), 00939c9 (
 - The first exon form cuts off the version before it looks for commas, so `ENSE1.1,ENSE2` searches only the first ID. The other forms look for commas first.
 
 ### Findings
-- **Some human exon pages return HTTP 500.** Two of 130 random exons failed, ENSE00003805136 and ENSE00003647082, with `KeyError: 'False'` in `TranscriptsID_to_table`. The lookup of the gene returns `False` when it finds no NCBI gene ID, and the page then uses this value as an ID. The error is older than this task and was not fixed, because this task must not change behaviour.
+- **Some human exon pages return HTTP 500.** Two of 130 random exons failed, ENSE00003805136 and ENSE00003647082, with `KeyError: 'False'` in `TranscriptsID_to_table`. The lookup of the gene returns `False` when it finds no NCBI gene ID, and the page then uses this value as an ID. The error is older than this task and was not fixed, because this task must not change behaviour. It is reported as issue #79.
 
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
