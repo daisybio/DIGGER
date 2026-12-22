@@ -1,5 +1,8 @@
 """Sum the memory of gunicorn (master and workers) after every worker has served the page set and one NEASE run.
 
+Before that, every worker fills three of the four places in its graph cache with the largest human graphs; the NEASE
+run fills the fourth.
+
 Run inside the digger-verify image, from container/ (see EVIDENCE.md for the full command):
     python - WORKERS < docs/work/audit-improvements/measure_pss.py
 """
@@ -25,7 +28,14 @@ with open(HOOKS, "w") as f:
             "        def tagged(environ, start):\n"
             "            return inner(environ, lambda s, h, *e: start(s, h + [('X-Pid', str(os.getpid()))], *e))\n"
             "        return tagged\n"
-            "    app.wsgi = load\n")
+            "    app.wsgi = load\n"
+            "def post_worker_init(worker):\n"
+            "    from domain.nease import nease\n"
+            "    for predicted in (['high', 'mid', 'low'], ['mid', 'low'], ['high', 'low']):\n"
+            "        graph = nease.join_graph('human', frozenset(['original', *predicted]))\n"
+            "        for only_ddis in (False, True):\n"
+            "            nease.structural_degrees(graph, 'human', only_ddis)\n"
+            "    assert nease.join_graph.cache_info().currsize == 3\n")
 
 
 def request(method, path, body=None, headers=None):
@@ -44,7 +54,7 @@ def pss_mb(pid):
 def nease_request():
     with open("domain/test_files/Standard.tsv", "rb") as f:
         table = f.read()
-    fields = {"organism": "human", "inputType": "Standard", "analysis_name": "memory"}
+    fields = {"organism": "human", "inputType": "Standard", "analysis_name": "memory", "predicted-checkbox-low": "on"}
     body = b"".join(f'--x\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items())
     body += (b'--x\r\nContent-Disposition: form-data; name="splicing-events-file"; filename="Standard.tsv"\r\n\r\n'
              + table + b"\r\n--x--\r\n")

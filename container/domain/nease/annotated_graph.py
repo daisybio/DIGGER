@@ -1,5 +1,4 @@
 # This file is responsible for filtering the PPI graph based on DDI, ELM and PDB
-import ast
 import pickle
 import timeit
 
@@ -34,13 +33,11 @@ def ppi_interactions(ppi_graph):
 
 
 def filter_by_ddi(ddi_graph, ppis):
-    print(len(ddi_graph.edges))
     ddi_supported_ppis = set()
-    for edge in ddi_graph.edges(data=True):
+    for edge in ddi_graph.edges:
         entrez_only = [edge[0].split("/")[0], edge[1].split("/")[0]]
         entrez_only_ordered = tuple(sorted(entrez_only))
         ddi_supported_ppis.add(entrez_only_ordered)
-    print(len(ddi_supported_ppis))
     return ppis & ddi_supported_ppis
 
 
@@ -54,13 +51,12 @@ def filter_by_elm(elm, ppis):
 
 def filter_by_pdb(pdb, organism, ppis):
     # convert organism['gene name'] and organims['entrez'] to dictionary
-    organism['NCBI gene ID'] = organism['NCBI gene ID'].astype(str)
-    gene_to_entrez = organism.set_index('Gene name')['NCBI gene ID'].to_dict()
+    gene_to_entrez = dict(zip(organism['Gene name'], organism['NCBI gene ID'].astype(str)))
     # gene_to_entrez = pdb.set_index('symbol')['entrezgene'].to_dict()
 
     # convert pdb['symbol'] to entrez and put it in an ordered tuple with pdb['entrezgene']
-    pdb_entrez = [tuple(sorted([str(gene_to_entrez.get(row['symbol'], None)), str(row['entrezgene'])]))
-                  for index, row in pdb.iterrows()]
+    pdb_entrez = [tuple(sorted([str(gene_to_entrez.get(symbol, None)), str(entrez)]))
+                  for symbol, entrez in zip(pdb['symbol'], pdb['entrezgene'])]
     # pdb_entrez = [tuple(sorted([str(gene_to_entrez.get(row['Gene name'], None)), str(row['NCBI gene ID'])]))
     #               for index, row in organism.iterrows()]
 
@@ -84,12 +80,8 @@ def filter_ppi_graph(ppis, ddi_graph, elm, pdb, Organism):
     return ppis
 
 
-def pathway_node_degree(annotated_ppi_graph, pathway_entrez):
-    # get the degree of each node in the pathway
-    if not isinstance(pathway_entrez, list):
-        pathway_entrez = ast.literal_eval(pathway_entrez)
-    degree = sum([val for _, val in annotated_ppi_graph.degree(pathway_entrez)])
-    return degree
+def pathway_node_degree(degrees, pathway_entrez):
+    return sum(degrees.get(gene, 0) for gene in pathway_entrez)
 
 
 if __name__ == '__main__':

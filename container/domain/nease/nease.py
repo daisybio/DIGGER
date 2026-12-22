@@ -1,5 +1,5 @@
-import ast
 import os.path
+from functools import lru_cache
 
 import pandas as pd
 
@@ -10,12 +10,13 @@ import pickle
 import traceback
 
 
+@lru_cache(maxsize=4)
 def join_graph(organism, confidences):
+    """Read-only view of the shared joint graph, restricted to a frozenset of confidences."""
     shared = network[organism]
-    graph = nx.Graph()
-    graph.add_nodes_from(shared.nodes(data=True))
-    graph.add_edges_from((u, v, data) for u, neighbors in shared.adjacency() for v, data in neighbors.items()
-                         if data['confidence'] in confidences)
+    graph = nx.subgraph_view(shared, filter_edge=lambda u, v: shared.get_edge_data(u, v)['confidence'] in confidences)
+    # A view uses the attributes of the shared graph, but structural_degrees() stores its results there.
+    graph.graph = {}
     return graph
 
 
@@ -98,7 +99,7 @@ class run(object):
             # Open the Join graph and databases of the selected organism:
             self.mapping = database_mapping[organism].copy()
             self.path = Pathways[organism].copy()
-            self.ppi = PPI[organism].copy()
+            self.ppi = PPI[organism]
             self.only_DDIs = only_DDIs
             self.input_type = input_type
 
@@ -116,16 +117,11 @@ class run(object):
             tmp = self.mapping['NCBI gene ID'].astype(str)
             self.entrez_name_map = dict(zip(tmp, self.mapping['Gene name']))
 
-            # preprocess data to make analysis easier
-            try:
-                self.path['entrez_gene_ids'] = self.path['entrez_gene_ids'].apply(eval)
-            except TypeError as e:
-                print(e)
             if not self.confidences:
                 self.confidences = ['original']
             else:
                 self.confidences.append('original')
-            self.Join = join_graph(organism, self.confidences)
+            self.Join = join_graph(organism, frozenset(self.confidences))
 
             if input_type == 'MAJIQ':
                 print("Using MAJIQ output")
@@ -294,6 +290,8 @@ class run(object):
         self.elm = None
         self.elm_interactions = None
         self.pdb = None
+        self.non_coding = None
+        self.Join = None
         with open(file_path + ".pkl", 'wb') as f:
             pickle.dump(self, f)
 
@@ -642,7 +640,7 @@ class run(object):
 
         else:
             # run enrichment
-            enrich, _ = single_path_enrich(path_id, self.path, self.g2edges, self.mapping, self.organism,
+            enrich, _ = single_path_enrich(path_id, self.path, self.g2edges, self.organism,
                                            self.only_DDIs, self.entrez_name_map, self.Join)
 
             if len(enrich) == 0:
@@ -719,7 +717,7 @@ class run(object):
         # run enrichment
 
         try:
-            enrich, affected_graph = single_path_enrich(path_id, self.path, self.g2edges, self.mapping, self.organism,
+            enrich, affected_graph = single_path_enrich(path_id, self.path, self.g2edges, self.organism,
                                                         self.only_DDIs, self.entrez_name_map, self.Join)
         except:
             traceback.print_exc()
@@ -733,9 +731,6 @@ class run(object):
         path_genes = list(self.path[self.path['external_id'] == path_id]['entrez_gene_ids'])[0]
 
         significant = list(enrich[enrich['p_value'] <= 0.05]['NCBI gene ID'].unique())
-
-        if not isinstance(path_genes, list):
-            path_genes = ast.literal_eval(path_genes)
 
         try:
             graph_data, missing_flag = extract_subnetwork(path_genes,
@@ -865,13 +860,13 @@ def load(file_path):
     # load the static files
     nease_object.mapping = database_mapping[nease_object.organism].copy()
     nease_object.path = Pathways[nease_object.organism].copy()
-    nease_object.ppi = PPI[nease_object.organism].copy()
+    nease_object.ppi = PPI[nease_object.organism]
 
     nease_object.elm = elm[nease_object.organism].copy()
     nease_object.elm_interactions = elm_interactions[nease_object.organism].copy()
     nease_object.pdb = pdb[nease_object.organism].copy()
 
     if getattr(nease_object, 'Join', None) is None:
-        nease_object.Join = join_graph(nease_object.organism, nease_object.confidences)
+        nease_object.Join = join_graph(nease_object.organism, frozenset(nease_object.confidences))
 
     return nease_object

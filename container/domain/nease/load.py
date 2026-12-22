@@ -1,3 +1,4 @@
+import ast
 import pandas as pd
 import pickle
 import os
@@ -46,6 +47,7 @@ for species in ["Homo sapiens[human]", "Mus musculus[mouse]"]:
     non_coding = load_obj(os.path.join(here, f'data/{species}/non_coding'))
     database_mapping[name] = load_df(os.path.join(here, f"data/{species}/{name.capitalize()}"))
     Pathways[name] = load_df(os.path.join(here, f"data/{species}/pathways"))
+    Pathways[name]['entrez_gene_ids'] = Pathways[name]['entrez_gene_ids'].apply(ast.literal_eval)
     elm[name] = load_df(os.path.join(here, f"data/{species}/elm"))
     elm_interactions[name] = load_df(os.path.join(here, f"data/{species}/ELM_interactions"))
     pdb[name] = load_df(os.path.join(here, f"data/{species}/pdb"))

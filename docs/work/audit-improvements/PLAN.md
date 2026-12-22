@@ -27,7 +27,7 @@ Each phase is one commit on `audit-improvements` and can be reverted on its own.
 
 ## Phase 3: NEASE speed and storage
 - Goal: NEASE runs faster and saves only what cannot be rebuilt.
-- Interfaces: a cache keyed by organism and the set of confidences holds the filtered graph; the annotated edge set and pathway degrees are also keyed by the DDI-only option. Cached objects are read-only. The number of cached graphs is limited to four per worker, because each one costs memory in every worker.
+- Interfaces: a cache keyed by organism and the set of confidences holds the filtered graph; the annotated edge set and pathway degrees are also keyed by the DDI-only option. Cached objects are read-only. The number of cached graphs is limited to four per worker, because each one costs memory in every worker. Changed during phase 3: the cache holds filtered views of the shared graph instead of copies, because four copies per worker broke the memory limit of A9 (see ADR 0009).
 - Storage: `save()` leaves out the graph; `load()` from phase 2 already rebuilds it from the organism and confidences. Files written by the old code still contain the graph and are used as they are.
 - Touches: `nease/{nease,functions,annotated_graph,load}.py`, `Process/nease_output.py` only if needed.
 - Checks: golden snapshot unchanged; full enrichment table equal within 1e-9; overlapping runs match isolated runs; a new saved run reopens correctly; memory measured again with a full cache; old saved run opens; `harness.sh`. Acceptance tests: A13 to A16, A20, A21, plus A1 to A12, A17 to A19 and A22 again on the final branch.

@@ -1,4 +1,4 @@
-import ast
+import gc
 import timeit
 
 from .process import *
@@ -137,6 +137,24 @@ def gene_to_edges(data, pdb, only_DDIs):
     return gene_edges
 
 
+def structural_degrees(ppi_ddi_graph, organism, only_DDIs):
+    """Number of structurally annotated PPIs, and how many of them each gene has.
+
+    The result is kept on the graph, so it is dropped together with the graph.
+    """
+    cache = ppi_ddi_graph.graph.setdefault('structural_degrees', {})
+    key = bool(only_DDIs)
+    if key not in cache:
+        ppis = ppi_interactions(PPI[organism])
+        if only_DDIs:
+            ppis = filter_by_ddi(ppi_ddi_graph, ppis)
+        else:
+            ppis = filter_ppi_graph(ppis, ppi_ddi_graph, elm_interactions[organism], pdb[organism],
+                                    database_mapping[organism])
+        cache[key] = len(ppis), dict(nx.Graph(list(ppis)).degree)
+    return cache[key]
+
+
 def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value_cutoff, only_DDIs):
     # General enrichment analysis
     pathway_genes = []
@@ -146,21 +164,7 @@ def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value
     #  every pathway degree two structural PPIs and
     # 'Degree in the structural PPI' : degree in ppi annotated with DDI.DMI/PDB
     # 'Degree in the PPI/DDI' : degree in ppi annotated with DDI only
-    ppi_set = ppi_interactions(PPI[organism])
-
-    if only_DDIs:
-        filtered_ppis = filter_by_ddi(ppi_ddi_graph, ppi_set)
-        n = len(filtered_ppis)
-        ppi_type = 'Degree in the PPI/DDI'
-
-    else:
-        filtered_ppis = filter_ppi_graph(ppi_set, ppi_ddi_graph, elm_interactions[organism], pdb[organism], mapping)
-        n = len(filtered_ppis)
-        ppi_type = 'Degree in the structural PPI'
-
-    # convert filtered ppi to networkx graph
-    annotated_graph = nx.Graph()
-    annotated_graph.add_edges_from(filtered_ppis)
+    n, degrees = structural_degrees(ppi_ddi_graph, organism, only_DDIs)
 
     # number of effected edges
     affected_edges = len([item for sublist in g2edges.values() for item in sublist])
@@ -177,6 +181,9 @@ def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value
     score = []
     c = 0
 
+    # Pathways that share a name all use the first entry with that name.
+    first_with_name = {row.pathway: row for row in paths.drop_duplicates('pathway').itertuples()}
+
     for path in list(paths['pathway']):
         # count of affected edges connected to the pathway
         # specific to that pathway list p
@@ -188,15 +195,9 @@ def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value
         #if c == 10:
         #    break
 
-        try:
-            # get path total degree "p" and gene list
-            path_genes = list(paths[paths['pathway'] == path]['entrez_gene_ids'])[0]
-            p = pathway_node_degree(annotated_graph, path_genes)
-
-        except Exception as e:
-            print(e)
-            path_genes = []
-            pass
+        # get path total degree "p" and gene list
+        path_genes = first_with_name[path].entrez_gene_ids
+        p = pathway_node_degree(degrees, path_genes)
 
         for gene in g2edges:
             # for every affected gene
@@ -243,8 +244,8 @@ def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value
 
         score.append(s)
         path_name.append(path)
-        source.append(list(paths[paths['pathway'] == path]['source'])[0])
-        path_id.append(list(paths[paths['pathway'] == path]['external_id'])[0])
+        source.append(first_with_name[path].source)
+        path_id.append(first_with_name[path].external_id)
         genes.append(genes_tmp)
 
     # save results
@@ -256,33 +257,13 @@ def pathway_enrichment(g2edges, paths, mapping, ppi_ddi_graph, organism, p_value
     return Enrichment.sort_values(['p_value'], ascending=True)
 
 
-def single_path_enrich(path_id, Pathways, g2edges, mapping, organism, only_DDIs, entrez_name_map, ppi_ddi_network):
+def single_path_enrich(path_id, Pathways, g2edges, organism, only_DDIs, entrez_name_map, ppi_ddi_network):
     # Totat degree of structural network for human (pre-computer)
     # For statistical test: edge enrichment
-    ppi_set = ppi_interactions(PPI[organism])
-
-    if only_DDIs:
-        filtered_ppis = filter_by_ddi(ppi_ddi_network, ppi_set)
-        n = len(filtered_ppis)
-        ppi_type = 'Degree in the PPI/DDI'
-
-    else:
-        filtered_ppis = filter_ppi_graph(ppi_set, ppi_ddi_network,
-                                         elm_interactions[organism], pdb[organism], mapping)
-        n = len(filtered_ppis)
-        ppi_type = 'Degree in the structural PPI'
-
-    # convert filtered ppi to networkx graph
-    annotated_graph = nx.Graph()
-    annotated_graph.add_edges_from(filtered_ppis)
+    n, degrees = structural_degrees(ppi_ddi_network, organism, only_DDIs)
 
     path_genes = list(Pathways[Pathways['external_id'] == path_id]['entrez_gene_ids'])[0]
-    p = pathway_node_degree(annotated_graph, path_genes)
-    # convert path_genes to str
-    if isinstance(path_genes, str):
-        path_genes_str = ast.literal_eval(path_genes)
-    else:
-        path_genes_str = path_genes
+    p = pathway_node_degree(degrees, path_genes)
 
     #collect:
     spliced_genes = []
@@ -302,7 +283,7 @@ def single_path_enrich(path_id, Pathways, g2edges, mapping, organism, only_DDIs,
         affected = g2edges[g]
 
         # edges connected to the pathway
-        edges = [x for x in affected if x in path_genes_str]
+        edges = [x for x in affected if x in path_genes]
         a = len(edges)
 
         # Not connected
@@ -315,7 +296,7 @@ def single_path_enrich(path_id, Pathways, g2edges, mapping, organism, only_DDIs,
             # Save results
             spliced_genes.append(Entrez_to_name(g, mapping_dict=entrez_name_map))
             spliced_genes_entrez.append(g)
-            gene_association.append(g in path_genes_str)
+            gene_association.append(g in path_genes)
             num.append(f"{a}/{a + b} ({a / (a + b) * 100:.2f}%)")
             affected_edges.append(', '.join([Entrez_to_name(x, mapping_dict=entrez_name_map) for x in edges]))
             affected_edges_entrez.append(', '.join(edges))
@@ -557,12 +538,14 @@ def stats_domains(affecting_percentage,
     for i, v in enumerate(ratios_bar):
         ax2.text(v + 1, i, f"{v:.1f}%", va='center', color='black', fontweight='bold')
 
-    plt.tight_layout()
+    fig.tight_layout()
 
-    plt.savefig(f"{file_path}_thumb.jpg", format='jpg', bbox_inches='tight')
-    plt.savefig(f"{file_path}.jpg", format='jpg', bbox_inches='tight', dpi=1200)
-    plt.clf()
-    plt.close()
+    fig.savefig(f"{file_path}_thumb.jpg", format='jpg', bbox_inches='tight')
+    fig.savefig(f"{file_path}.jpg", format='jpg', bbox_inches='tight', dpi=1200)
+    plt.close(fig)
+    # The closed figure is a reference cycle that holds its 1200 dpi canvas of several hundred MB.
+    del fig, ax1, ax2
+    gc.collect()
     # Save the figure
 
     return

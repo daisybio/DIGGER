@@ -79,6 +79,41 @@ The network gain is larger than expected. It was checked: 6.14 of the 6.87 s wer
 - The page for several comma-separated IDs still runs its queries per transcript. It was not part of the plan.
 - NEASE plots (`get_stats`, `create_plot`) also use the global state of matplotlib, so two simultaneous runs in one worker could disturb each other's images. This was not tested and belongs to A21 in phase 3.
 
+## Phase 3: NEASE speed and storage (2026-12-22)
+
+Measured on the laptop in the `digger-verify` image, `Standard.tsv`, human, without the profiler.
+
+| What | Before | After |
+|---|---|---|
+| NEASE run, first one with these settings in a worker | 11.7 s | 3.7 s |
+| NEASE run, later ones | 9.4 s | 0.8 s |
+| Saved run | 6.0 MB | 0.65 MB |
+| Gunicorn with five workers, full graph cache | about 9,090 MB before phase 2 (extrapolated) | 3,442 MB (master 443, workers 564 to 621) |
+
+The gain for later runs is larger than expected. It was checked: the old code scanned the pathway table three times for each of 4,477 pathways, copied the PPI graph and rebuilt the set of structural interactions in every run. The results below are identical.
+
+### Results
+| Criterion | Result |
+|---|---|
+| A9 | 3,442 MB, limit about 4,550 MB. Every worker held four human graph views with their degrees and had served the page set and one NEASE run |
+| A13 | Golden snapshot and full enrichment table are unchanged. In addition, 80 tables from the old and new code were compared for human (`Standard.tsv`) and mouse (`rMATS.txt`), with and without predicted interactions and with DDI-only on and off. All are identical, apart from the order of partners within a cell, which already differed between processes |
+| A14 | The saved file holds no graph for all eight settings |
+| A15 | The run saved by the old code opens and gives the stored pathway table |
+| A16 | `harness.sh`: exit code 0, 86 passed, no CRAP violation |
+| A20 | Eight saved runs give the same tables in a fresh process |
+| A21 | Eight runs in two threads, and one after its graph was evicted, equal the isolated runs. The shared graph is unchanged. Plots drawn by two threads are byte-identical to plots drawn alone |
+
+The other acceptance tests that need no nginx passed again (11 passed, plus 3 for the cleanup).
+
+### Found and fixed beyond the plan
+- The first version cached copies of the filtered graph, as planned. The measurement showed 1.8 GB per worker, so the cache now holds views of the shared graph.
+- A closed plot kept its 1200 dpi canvas of more than 400 MB until the next garbage collection. The memory is now released right after saving. The images are byte-identical to those of the old code.
+
+### Found, not changed, because it would change scientific results
+- `nease/load.py` keeps only the non-coding exon list of the last organism. This has no effect today, because the human and mouse files are identical. That itself looks like a mistake in the mouse data: with "remove non-in-frame exons", mouse runs are filtered with the human list.
+- 102 human pathways and 1 mouse pathway share a name with another one. The enrichment table shows the ID, source and result of the first one for all of them.
+- Runs with the input type `Spycone` always fail, because `process_spycone` returns variables that it never sets.
+
 ## Shortcuts
 - Download files of a network job are rewritten each time the job is opened, and cleanup goes by file age. They can therefore remain on disk for up to 31 days after the last visit, which can be later than the expiry of the job itself.
 - Values that come only from our own database, such as gene names inside graph scripts, are still written without escaping.

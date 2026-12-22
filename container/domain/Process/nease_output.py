@@ -1,3 +1,4 @@
+import gc
 import json
 import pickle
 import traceback
@@ -280,18 +281,17 @@ def create_plot(terms, pvalues, cut_off, filename):
     terms = cut_long_terms(terms)
 
     colors = ['#344552', '#355871', '#366B91', '#377DB0', '#448FC5', '#5E9FCD', '#78B0D5', '#92C0DD']
-    plt.figure(figsize=(12, 5))
-    plt.grid(color='#D2D2D2', linestyle='-', zorder=0)
+    fig, ax = plt.subplots(figsize=(12, 5))
+    ax.grid(color='#D2D2D2', linestyle='-', zorder=0)
 
-    plt.barh(terms[::-1], pvalues[::-1], color=colors[::-1], zorder=3)
-    plt.axvline(x=cut_off, color='red', linestyle='--', linewidth=1.5, zorder=5)
-    plt.ylabel("Terms", fontsize=12)
-    plt.xlabel("-log10(adjusted p-value)", fontsize=12)
+    ax.barh(terms[::-1], pvalues[::-1], color=colors[::-1], zorder=3)
+    ax.axvline(x=cut_off, color='red', linestyle='--', linewidth=1.5, zorder=5)
+    ax.set_ylabel("Terms", fontsize=12)
+    ax.set_xlabel("-log10(adjusted p-value)", fontsize=12)
 
-    plt.legend(['Cut-off', 'Adjusted p-value'], fontsize=10, frameon=True)
+    ax.legend(['Cut-off', 'Adjusted p-value'], fontsize=10, frameon=True)
 
     # Edit the spines for a cleaner look
-    ax = plt.gca()
     ax.tick_params(bottom=False)
     ax.tick_params(left=False)
     ax.spines[['left', 'bottom']].set_color('#D2D2D2')
@@ -299,13 +299,14 @@ def create_plot(terms, pvalues, cut_off, filename):
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
 
-    plt.tight_layout()
+    fig.tight_layout()
 
-    plt.savefig(f"{filename}_thumb.jpg", bbox_inches='tight')
-    plt.savefig(f"{filename}.jpg", bbox_inches='tight', dpi=1200)
-    # flush the plot
-    plt.clf()
-    plt.close()
+    fig.savefig(f"{filename}_thumb.jpg", bbox_inches='tight')
+    fig.savefig(f"{filename}.jpg", bbox_inches='tight', dpi=1200)
+    plt.close(fig)
+    # The closed figure is a reference cycle that holds its 1200 dpi canvas of several hundred MB.
+    del fig, ax
+    gc.collect()
 
 
 def cut_long_terms(terms):
