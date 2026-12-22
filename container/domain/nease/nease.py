@@ -10,6 +10,15 @@ import pickle
 import traceback
 
 
+def join_graph(organism, confidences):
+    shared = network[organism]
+    graph = nx.Graph()
+    graph.add_nodes_from(shared.nodes(data=True))
+    graph.add_edges_from((u, v, data) for u, neighbors in shared.adjacency() for v, data in neighbors.items()
+                         if data['confidence'] in confidences)
+    return graph
+
+
 # Main Code 
 
 class run(object):
@@ -116,10 +125,7 @@ class run(object):
                 self.confidences = ['original']
             else:
                 self.confidences.append('original')
-            curr_net = network[organism].copy()
-            curr_net.remove_edges_from([x for x in curr_net.edges(data=True)
-                                        if x[2]['confidence'] not in self.confidences])
-            self.Join = curr_net
+            self.Join = join_graph(organism, self.confidences)
 
             if input_type == 'MAJIQ':
                 print("Using MAJIQ output")
@@ -864,5 +870,8 @@ def load(file_path):
     nease_object.elm = elm[nease_object.organism].copy()
     nease_object.elm_interactions = elm_interactions[nease_object.organism].copy()
     nease_object.pdb = pdb[nease_object.organism].copy()
+
+    if getattr(nease_object, 'Join', None) is None:
+        nease_object.Join = join_graph(nease_object.organism, nease_object.confidences)
 
     return nease_object

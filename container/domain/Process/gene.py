@@ -4,16 +4,11 @@ from domain.Process import proteininfo as info
 import pandas as pd
 import os
 from django.urls import reverse
-from sqlalchemy import text
 
 from django.conf import settings
 
 from domain.Process import network_analysis as nt
 from domain.Process.load_data import DomainG_all
-
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
-
 
 
 def TranscriptsID_to_table(transcripts, organism, entrez='0'):
@@ -28,31 +23,16 @@ def TranscriptsID_to_table(transcripts, organism, entrez='0'):
         g2d = nt.g2d_all[organism]
 
         all_pfams = g2d[entrez]
+        pfams_of = pr.transcript_pfams(transcripts, organism)
+        info_of = pr.tranIDs_convert(transcripts, organism)
         # print(transcripts)
         for tr in transcripts:
-            query = """
-                          SELECT * 
-                          FROM exons_to_domains_data_""" + organism + """ 
-                          WHERE "Transcript stable ID"=:transcript_id 
-                          """
-            tdata = pd.read_sql_query(sql=text(query), con=engine, params={'transcript_id': tr})
-
-            # tdata=tdata.drop(columns=["Unnamed: 0"]).drop_duplicates()
-
-            # df_filter = pr.data['Transcript stable ID'].isin([tr])
-            # tdata=pr.data[df_filter]
-
-            # print(tdata)
-            if len(tdata) != 0:
-
-                tmp = pr.tranID_convert(tr, organism)
-                if tmp == 0: continue
-                n = tmp[0]
+            if tr in pfams_of:
+                if tr not in info_of: continue
+                n = info_of[tr][0]
                 name.append(n)
                 ID.append(tr)
-                p = tdata["Pfam ID"].unique()
-                p = p[~pd.isnull(p)]
-                p = sorted(p)
+                p = pfams_of[tr]
 
                 # look for interesting isoforms with missing PPI using the join graph
                 missing = []

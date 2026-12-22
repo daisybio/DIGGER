@@ -2,6 +2,8 @@ import pandas as pd
 import pickle
 import os
 
+from domain.Process.load_data import DomainG_all
+
 pd.options.mode.chained_assignment = None  # default='warn'
 
 
@@ -22,8 +24,8 @@ def load_df(path):
 # Databases
 database_mapping = {}
 Pathways = {}
-# Join graph
-network = {}
+# Join graph, shared with the web pages: copy it before changing anything
+network = DomainG_all
 # The PPI
 PPI = {}
 
@@ -40,7 +42,6 @@ here = os.path.dirname(__file__)
 # add more species here
 for species in ["Homo sapiens[human]", "Mus musculus[mouse]"]:
     name = species.split("[")[1][:-1]
-    network[name] = load_obj(os.path.join(here, f"data/{species}/graph"))
     PPI[name] = load_obj(os.path.join(here, f"data/{species}/PPI"))
     non_coding = load_obj(os.path.join(here, f'data/{species}/non_coding'))
     database_mapping[name] = load_df(os.path.join(here, f"data/{species}/{name.capitalize()}"))

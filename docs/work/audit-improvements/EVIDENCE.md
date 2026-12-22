@@ -41,6 +41,44 @@ Command, from the repository root (the last argument before `<` is the number of
 - `static/domain/loadStore.js` inserted saved analysis names into the page as HTML. A shared NEASE link could trigger this.
 - The message about an invalid standard format contained HTML tags. It is now plain text, because error messages are escaped.
 
+## Phase 2: memory and page speed (2026-12-22)
+
+Measured on the laptop in the `digger-verify` image with SQLite, each page requested a second time.
+
+| What | Before | After |
+|---|---|---|
+| Gunicorn with five workers, PSS after pages and one NEASE run per worker | about 9,090 MB (extrapolated) | 3,588 MB (measured; master 445, workers 613 to 647) |
+| Gunicorn with two workers | 3,666 MB | 2,162 MB |
+| TP53 transcript page | 1.97 s, 404 queries | 0.63 s, 10 queries |
+| BRCA1 transcript page | 0.71 s | 0.37 s, 10 queries |
+| Exon page | 1.56 s | 0.28 s, 7 queries |
+| Network of 500 isoforms, without the profiler | 6.87 s | 0.05 s |
+| TP53 page through nginx | 2,379 KB | 153 KB with gzip |
+
+The network gain is larger than expected. It was checked: 6.14 of the 6.87 s were table scans for ID lookups, which are now dictionary lookups, and the resulting table of 413 interactions is identical.
+
+### Results
+| Criterion | Result |
+|---|---|
+| A7, A8, A10, A22 | Acceptance tests pass in the disposable image (11 passed, 13 skipped, none failed; the skipped ones need nginx, special mounts or phase 3) |
+| A9 | 3,588 MB, limit about 4,550 MB. To be measured again after phase 3 with a full graph cache |
+| A11 | All five page snapshots match, with SQLite and with PostgreSQL 16 |
+| A12 | Acceptance test passes through nginx. Pages, CSS, JavaScript and CSV files are compressed, also for HTTP/1.0 and proxied requests; JPEG images are not |
+| A13 | Golden snapshot and full enrichment table are unchanged |
+| A16 | `harness.sh`: exit code 0, 80 passed, no CRAP violation |
+| A22 | No Django or SQLAlchemy connection is open after importing `wsgi`. With gunicorn (three workers, production settings), PostgreSQL and nginx, 32 of 32 page requests and three simultaneous NEASE runs returned 200, and every worker served pages |
+
+- Old and new lookups were compared on 200 to 725 IDs per function and organism, including genes with several NCBI IDs, unknown IDs and missing values. All valid results agree. All 19,654 Pfam names agree with the database.
+- The filtered NEASE graph was compared with the old copy-and-delete version for both organisms and three confidence sets. Nodes, edges, attributes and order are identical.
+
+### Found and fixed beyond the plan
+- Transcript pages failed with HTTP 500 when two threads of one worker drew protein images at the same time: `plt.clf()` cleared the figure of the other thread. The old code fails in the same way (20 of 36 requests in a stress test). After the fix all 36 succeed.
+- A transcript whose gene has no NCBI ID raised an error. It is now treated as having no ID, so it no longer breaks a page that only lists it.
+
+### Known limits
+- The page for several comma-separated IDs still runs its queries per transcript. It was not part of the plan.
+- NEASE plots (`get_stats`, `create_plot`) also use the global state of matplotlib, so two simultaneous runs in one worker could disturb each other's images. This was not tested and belongs to A21 in phase 3.
+
 ## Shortcuts
 - Download files of a network job are rewritten each time the job is opened, and cleanup goes by file age. They can therefore remain on disk for up to 31 days after the last visit, which can be later than the expiry of the job itself.
 - Values that come only from our own database, such as gene names inside graph scripts, are still written without escaping.

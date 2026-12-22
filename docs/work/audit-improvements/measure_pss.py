@@ -63,7 +63,12 @@ try:
             break
         except OSError:
             time.sleep(1)
-    children = open(f"/proc/{server.pid}/task/{server.pid}/children").read().split()
+    for _ in range(50):
+        # With shared data the first worker answers before the others have been forked.
+        children = open(f"/proc/{server.pid}/task/{server.pid}/children").read().split()
+        if len(children) == WORKERS:
+            break
+        time.sleep(0.2)
     assert len(children) == WORKERS, children
     done = {pid: set() for pid in children}
     body, headers = nease_request()

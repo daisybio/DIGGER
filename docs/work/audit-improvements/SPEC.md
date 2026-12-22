@@ -71,3 +71,4 @@ Times are targets, not pass criteria, because they depend on the machine. A much
 - [0006: Media cleanup keeps eternal NEASE runs](../../decisions/0006-media-cleanup.md)
 - [0007: Postgres is reachable from localhost only](../../decisions/0007-postgres-localhost-only.md)
 - [0008: No NEASE job queue, and code structure comes later](../../decisions/0008-audit-scope.md)
+- [0009: Load the data once and share it between workers](../../decisions/0009-share-data-between-workers.md)

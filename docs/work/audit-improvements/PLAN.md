@@ -38,6 +38,7 @@ Each phase is one commit on `audit-improvements` and can be reverted on its own.
 
 ## Server test by the user
 1. Build the new images, but do not start them.
+   Also run `md5sum container/domain/data/*/DomainG.pkl container/domain/nease/data/*/graph.pkl`. The two human files must be equal, and so must the two mouse files, because NEASE now uses `DomainG.pkl`. Check that `Pfam-A.clans.tsv` is in the human data folder.
 2. Run `docker-compose run --rm --entrypoint auto_clean.sh web --dry-run` and check the list.
 3. Start the containers and test the pages, a network job, an old NEASE link and a new NEASE run.
 Merge and phase 4 follow after the user's report.
