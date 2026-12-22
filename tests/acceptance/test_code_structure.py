@@ -350,7 +350,7 @@ def test_A18(client):
 
     required = {"vis-network": "10.3.2", "feather-icons": "4.29.2"}
     seen = set()
-    for path in PAGES.values():
+    for path in [*PAGES.values(), "/nease_analysis"]:
         response = client.get(path)
         assert response.status_code == 200
         for url, attrs in Page(response.content.decode()).assets:
