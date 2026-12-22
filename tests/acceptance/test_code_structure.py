@@ -431,7 +431,7 @@ def test_A16():
             page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
             session = page.context.new_cdp_session(page)
             assert page.goto(base + case["url"]).ok
-            page.wait_for_function("window.vis && vis.Network")
+            page.wait_for_function("Boolean(window.vis && vis.Network)")
             prototype = session.send("Runtime.evaluate", {"expression": "vis.Network.prototype"})
             assert case["states"] and not case["states"][0].get("click")
             for state in case["states"]:
@@ -450,7 +450,10 @@ def test_A16():
                             }).sort()
                         }));
                     }"""})
-                assert state["graphs"] and result["result"]["value"] == state["graphs"], case["url"]
+                # NEASE pages draw with plotly, so they have no vis-network graph.
+                assert state["graphs"] or case["page"] == "nease", case["url"]
+                # Chromium returns the networks of a page in any order.
+                assert sorted(result["result"]["value"], key=json.dumps) == sorted(state["graphs"], key=json.dumps), case["url"]
                 assert not set(errors) - set(state["errors"]), errors
             page.close()
         browser.close()
