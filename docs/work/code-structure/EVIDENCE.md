@@ -84,6 +84,25 @@ Sample of the new log at level INFO:
 - After these two changes the tests of `harness.sh` ran in three containers: 126 passed, no CRAP violation. A7, A9 to A11, A22 and A23 pass.
 - `queries.py` was not yet run against PostgreSQL with data. That is part of A21 in phase 5.
 
+## Phase 3: views and named results (2026-12-22)
+Four commits: 48cc2a8 (named results), 735272f (NEASE result context), 00939c9 (domain view) and 8ad52c5 (search forms). `views.py` went from 1,061 lines at 941c095 to 913. No golden file changed.
+
+| Criterion | Command | Result |
+|---|---|---|
+| A7, A9, A11, A13, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py` on 8ad52c5 | 6 passed |
+| A12 | Reading the diff; `test_page_snapshots.py`, `test_nease.py`, `test_nease_runs.py`, `test_structure_snapshots.py` | `_nease_result_context` and `exd.domain_view` are the only definitions; the tests pass. `test_A12` itself, which starts the first three of these files, was not run |
+| No change in the HTML | `baseline/compare_pages.py` with the code of 941c095 and of 8ad52c5 | 878 requests, 439 per organism: random transcripts, exons, genes and lists, and 31 inputs for each search field. Status, redirect target and HTML are identical. Two pages return HTTP 500 in both versions and are compared by status only |
+| A20 | The tests of `harness.sh` in three containers at once, then `crap.py` on the combined coverage and `manage.py check`, on 8ad52c5 | 126 passed, 305 functions checked without a CRAP violation, no issue found by the check. `harness.sh` itself was not run |
+
+### Differences that were kept
+- A fresh NEASE run shows the submitted analysis name; a reopened run uses `get_custom_name()`.
+- The first domain is chosen by comparing the number of original edges with the number of confidence groups, which is always four.
+- `enable_Proteinview` has a limit of 70 original edges for exons and of 200 edges in total for transcripts.
+- The first exon form cuts off the version before it looks for commas, so `ENSE1.1,ENSE2` searches only the first ID. The other forms look for commas first.
+
+### Findings
+- **Some human exon pages return HTTP 500.** Two of 130 random exons failed, ENSE00003805136 and ENSE00003647082, with `KeyError: 'False'` in `TranscriptsID_to_table`. The lookup of the gene returns `False` when it finds no NCBI gene ID, and the page then uses this value as an ID. The error is older than this task and was not fixed, because this task must not change behaviour.
+
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
 - The Docker build step of the workflow was not rehearsed locally, because it would replace the local image `digger-web`.
