@@ -159,7 +159,7 @@ def multiple_queries(request, inputs, organism):
                 tran_name, _, _, entrez_id, _ = proc_data.tranID_convert(t_id, organism)
                 exons, _, unique_domains = proc_data.transcript(t_id, organism)
                 if find_co_partners:
-                    _, _, co_partners, _ = exd.exon_3D(exons['Exon stable ID'].tolist(), t_id, organism)
+                    co_partners = exd.exon_3D(exons['Exon stable ID'].tolist(), t_id, organism).co_partners
                     find_co_partners = False
                 id_list.append([tran_name, entrez_id, unique_domains, co_partners])
         except AttributeError:
@@ -200,7 +200,7 @@ def exon(request, organism, exon_ID):
                                                               'info': 'Wrong entry or exon in a gene without any known '
                                                                       'Pfam domains'})
     else:
-        _, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, number = v
+        domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, number = v
 
     # only if the exon code for domains with known interactions
     nodes_domainV = {}
@@ -222,7 +222,7 @@ def exon(request, organism, exon_ID):
         # DomainView
         first = domains[0]
         for pfams in domains:
-            n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism)
+            n, e = exd.vis_node_(entrezID + "." + pfams, organism)
             if len(e['original']) > maxx:
                 maxx = len(e)
                 first = pfams
@@ -338,8 +338,8 @@ def transcript(request, P_id, organism):
                                {'name': P_id, 'info': 'The selected protein does not have any interaction in the '
                                                       'current PPI database'})
 
-    nodes, edges, unique, text1, tran_name, Ensemble_geneID, entrezID, gene_description, droped1, droped2, trID, p, \
-        missed, pd_interaction, isoforms, co_partners = out
+    info, nodes, edges, missed, pd_interaction, isoforms = out
+    unique, entrezID = info.unique_domains, info.entrezID
 
     # Interactionview
     Interactiveview_select = {}
@@ -350,7 +350,7 @@ def transcript(request, P_id, organism):
         pd_interaction['Residue evidence'] = ''
 
         pd_interaction.loc[
-            pd_interaction["NCBI gene ID"].isin(co_partners), 'Residue evidence'] = '★'
+            pd_interaction["NCBI gene ID"].isin(info.co_partners), 'Residue evidence'] = '★'
 
         pd_interaction = pd_interaction.sort_values('Protein name')
         pd_interaction['_'] = pd_interaction['Protein name'] + " " + pd_interaction['Residue evidence']
@@ -395,7 +395,7 @@ def transcript(request, P_id, organism):
 
     # DomainView for retained domains
     for pfams in unique:
-        n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism)
+        n, e = exd.vis_node_(entrezID + "." + pfams, organism)
         if len(e['original']) > maxx:
             maxx = len(e)
             first = pfams
@@ -418,7 +418,7 @@ def transcript(request, P_id, organism):
     switcher_m = []
     if len(missed) != 0:
         for pfams in missing_domains:
-            n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism, missing=True)
+            n, e = exd.vis_node_(entrezID + "." + pfams, organism, missing=True)
             if len(e['original']) > maxx:
                 maxx = len(e)
                 first = pfams
@@ -440,17 +440,16 @@ def transcript(request, P_id, organism):
     len_edges_domainV = len([val for sublist in edges_domainV.values() for val in sublist])
 
     context = {
-        'dt': droped1,
-        'text1': text1,
-        'tran_name': tran_name,
-        'gene_description': gene_description,
-        'trID': trID,
-        'gID': Ensemble_geneID,
-        'path': p,
+        'dt': info.exon_table,
+        'text1': info.summary,
+        'tran_name': info.tran_name,
+        'gene_description': info.gene_description,
+        'trID': info.trID,
+        'gID': info.Ensemble_geneID,
         'pv_nodes': nodes,
         'pv_edges': edges,
         'entrezID': entrezID,
-        'dt2': droped2,
+        'dt2': info.domain_table,
         'dt3': missed,
         'dt4': pd_interaction,
         "dt5": isoforms,
@@ -763,7 +762,7 @@ def Multi_proteins(request, organism, job):
                                                                           'the provided proteins'})
 
         else:
-            nodes, edges, tab, tb_html = Net
+            nodes, edges, tb_html = Net
 
     context = {
 

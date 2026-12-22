@@ -9,6 +9,7 @@ import numpy as np
 import pickle
 import pandas as pd
 import os
+from typing import NamedTuple
 
 from django.conf import settings
 from domain.Process import process_data as pr
@@ -17,6 +18,30 @@ from domain.Process.load_data import DomainG_all as Graphs
 from django.urls import reverse
 
 logger = logging.getLogger(__name__)
+
+
+class ExonInterfaces(NamedTuple):
+    counts: list  # interacting proteins per exon
+    exons_in_interface: list
+    co_partners: list
+    co_partner_edges: list
+
+
+class TranscriptInfo(NamedTuple):
+    trID: str
+    tran_name: str
+    Ensemble_geneID: str
+    entrezID: str
+    gene_description: str
+    summary: str
+    domains: pd.DataFrame
+    unique_domains: list
+    exons: pd.DataFrame
+    exon_table: str
+    domain_table: str
+    exons_in_interface: list
+    co_partners: list
+    co_partner_edges: list
 
 
 # load the network
@@ -114,22 +139,7 @@ def vis_node_(node, organism, missing=False):
             E[e[2]['confidence']].append(f'{{from: "{e[0] + ppp}", to: "{e[1] + ppp}", length:  L2, width: '
                                          f'WIDTH_SCALE, color:  {colour} }},')
 
-    return N, E, pr.entrez_to_name(node.split("/")[0], organism), node.split("/")[1]
-
-
-# internal fucntion to get info about node
-def vis_node(graph, node):
-    # add name of gene later
-    G = nx.ego_graph(graph, node)
-    N = []
-    E = []
-    for n in G.nodes():
-        # visualize node with entres ID
-        N.append("{id: \"" + n + "\", label:  \"" + n.split("/")[0] + "-" + n.split("/")[1] + "\"},")
-
-    for e in G.edges(data=True):
-        E.append("{from: \"" + e[0] + "\", to: \"" + e[1] + "\"},")
-    return N, E, len(G) - 1
+    return N, E
 
 
 def expand_table(table, unique_domains, entrezID, organism):
@@ -139,24 +149,16 @@ def expand_table(table, unique_domains, entrezID, organism):
 
     # number of domains with known interactions
     table["Interactions mediated by the domain"] = np.zeros(table.shape[0])
-    Text_nodes = {}
-    text_edges = {}
     for domain in unique_domains:
         logger.debug("Unique domains: %s %s", entrezID, domain)
         node = entrezID + "/" + domain
         if Graph.has_node(node):
-            # add a function that convert from entrez ID to 
-            nodes, edges, degree = vis_node(Graph, node)
+            degree = len(nx.ego_graph(Graph, node)) - 1
 
             filters = table['Pfam ID'].isin([domain])
             table.loc[filters, "Interactions mediated by the domain"] = degree
-            Text_nodes[domain] = nodes
-            text_edges[domain] = edges
 
-        else:
-            pass
-
-    return table, Text_nodes, text_edges
+    return table
 
 
 def exon_3D(exon_IDs, Ensemble_transID, organism):
@@ -173,12 +175,12 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
     tr_2 = queries.interfaces_of_transcript(Ensemble_transID, 'y', organism)
 
     co_partners = []
-    partner_dict = {Ensemble_transID: pr.tranID_convert(Ensemble_transID, organism)[3]}
+    partner_dict = {Ensemble_transID: pr.tranID_convert(Ensemble_transID, organism).entrezID}
     if len(partners) != 0:
         partners = set(partners + tr_2['Transcript stable ID_x'].unique().tolist())
 
         for x, gene_info in pr.tranIDs_convert(partners, organism).items():
-            partner_dict[x] = gene_info[3]
+            partner_dict[x] = gene_info.entrezID
             co_partners.append(partner_dict[x])
 
         # get unique exons where we extract the domains
@@ -223,7 +225,7 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
         n = len(p1)
         N.append(n)
         if n != 0: exons_in_interface.append(exon_ID)
-    return N, exons_in_interface, co_partners, text_edges
+    return ExonInterfaces(N, exons_in_interface, co_partners, text_edges)
 
 
 # if the input is a transcript ID:
@@ -240,13 +242,13 @@ def input_transcript(Ensemble_transID, organism):
     if any(x == False for x in output):
         return 0
     else:
-        tran_name, gene_name, Ensemble_geneID, entrezID, gene_description = output
+        tran_name, _, Ensemble_geneID, entrezID, gene_description = output
 
     text1 = "The transcript " + tran_name + ' has ' + str(exons.shape[0]) + ' exons and ' + str(
         len(unique_domains)) + " unique protein domains."
     # HTML code to visualize the table
 
-    domains, Text_nodes, text_edges = expand_table(domains, unique_domains, entrezID, organism)
+    domains = expand_table(domains, unique_domains, entrezID, organism)
     domains = domains.sort_values(['Exon rank in transcript', 'Pfam start'], ascending=[True, True])
 
     # Link to visualize the network
@@ -262,9 +264,8 @@ def input_transcript(Ensemble_transID, organism):
     pd.set_option('display.max_colwidth', 1000)
 
     exon_info = exons[['Exon stable ID', 'Exon rank in transcript']]
-    n, exons_in_interface, co_partners, co_partner_edges = exon_3D(exon_info['Exon stable ID'].tolist(),
-                                                                   Ensemble_transID, organism)
-    exon_info.loc[:, 'Number of interaction interface mapped to the exon'] = n
+    interfaces = exon_3D(exon_info['Exon stable ID'].tolist(), Ensemble_transID, organism)
+    exon_info.loc[:, 'Number of interaction interface mapped to the exon'] = interfaces.counts
 
     droped1 = exon_info.merge(domains, how='left', left_on='Exon stable ID', right_on='Exon stable ID')
     droped1 = droped1.rename(columns={"Pfam ID": "Corresponding domain ID", "Exon stable ID": "Exon  ID",
@@ -310,7 +311,19 @@ def input_transcript(Ensemble_transID, organism):
     droped2 = droped2[
         ['Pfam ID', 'Interactions mediated by the domain', 'Symbol', 'Summary', 'Link to other databases']]
 
-    return (domains, unique_domains, exons, text1, domains.to_html(escape=False), Text_nodes, text_edges, tran_name,
-            gene_name, Ensemble_geneID, entrezID, gene_description, exons, droped1.to_html(
-        **settings.TO_HTML_PARAMETERS), droped2.to_html(**settings.TO_HTML_PARAMETERS), exons_in_interface, co_partners,
-            co_partner_edges)
+    return TranscriptInfo(
+        trID=Ensemble_transID,
+        tran_name=tran_name,
+        Ensemble_geneID=Ensemble_geneID,
+        entrezID=entrezID,
+        gene_description=gene_description,
+        summary=text1,
+        domains=domains,
+        unique_domains=unique_domains,
+        exons=exons,
+        exon_table=droped1.to_html(**settings.TO_HTML_PARAMETERS),
+        domain_table=droped2.to_html(**settings.TO_HTML_PARAMETERS),
+        exons_in_interface=interfaces.exons_in_interface,
+        co_partners=interfaces.co_partners,
+        co_partner_edges=interfaces.co_partner_edges,
+    )

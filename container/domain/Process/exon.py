@@ -1,5 +1,6 @@
 import logging
 import os
+from typing import NamedTuple
 
 import pandas as pd
 import numpy as np
@@ -21,6 +22,16 @@ if not os.path.exists(table_path):
     os.makedirs(table_path)
 
 
+class ExonInfo(NamedTuple):
+    domains: list
+    gene_name: str
+    Ensemble_geneID: str
+    entrezID: str
+    transcript_table: str
+    domain_table: str
+    number_of_interactions: int  # -1 if the exon encodes no domain
+
+
 def input_exon(exon_ID, organism):
     tb = queries.transcripts_of_exon(exon_ID, organism)
 
@@ -31,7 +42,7 @@ def input_exon(exon_ID, organism):
         return None
 
     # get info about the gene
-    _, gene_name, Ensemble_geneID, entrezID, gene_description = pr.tranID_convert(transcripts[0], organism)
+    _, gene_name, Ensemble_geneID, entrezID, _ = pr.tranID_convert(transcripts[0], organism)
 
     ## Table of Transcripts:
     ## a function from gene page that give list of transcripts with links
@@ -46,10 +57,10 @@ def input_exon(exon_ID, organism):
 
     if len(domains) == 0:
         # No domains found for the exon
-        return transcripts, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, -1
+        return ExonInfo(domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, -1)
 
     # function to count number of interactions of the domain:
-    table_domains, _, _ = exd.expand_table(tb, domains, entrezID, organism)
+    table_domains = exd.expand_table(tb, domains, entrezID, organism)
 
     h = reverse('home') + "graph/"
 
@@ -76,7 +87,7 @@ def input_exon(exon_ID, organism):
 
     table_domains = table_domains.to_html(**settings.TO_HTML_PARAMETERS)
 
-    return transcripts, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, Total
+    return ExonInfo(domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, Total)
 
 
 def vis_exon(missing_domain, entrezID, gene_name, ExonID, organism):

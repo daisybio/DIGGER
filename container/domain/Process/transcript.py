@@ -1,6 +1,7 @@
 import logging
 import os
 from collections import defaultdict
+from typing import NamedTuple
 
 from domain.Process import process_data as pr
 from domain.Process import queries
@@ -22,11 +23,27 @@ if not os.path.exists(table_path_2):
     os.makedirs(table_path_2)
 
 
+class ProteinView(NamedTuple):
+    transcript: exd.TranscriptInfo
+    nodes: dict
+    edges: dict
+    missing_domains: pd.DataFrame  # [] if no domain is missing
+    interactions: pd.DataFrame  # [] if there is no interaction
+    isoform_table: str
+
+
+class InteractedDomains(NamedTuple):
+    edges: list
+    retained: list
+    lost: list
+    retained_links: list
+    lost_links: list
+
+
 def Protein_view(P_id, organism):
     i = info.get_protein_info(P_id, organism)
     if i == 0: return 0
-    domains, unique_domains, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,\
-        entrezID, gene_description, exons, droped1, droped2, trID, p, co_partners, co_partner_edges = i
+    trID, tran_name, entrezID, co_partners = i.trID, i.tran_name, i.entrezID, i.co_partners
 
     PPI = PPI_all[organism]
     g2d = g2d_all[organism]
@@ -36,7 +53,7 @@ def Protein_view(P_id, organism):
     if PPI.has_node(entrezID):
         g = exd.nx.Graph()
         g.add_edges_from(PPI.edges(entrezID))
-        g.add_edges_from(co_partner_edges)
+        g.add_edges_from(i.co_partner_edges)
         g.add_edges_from([(entrezID, x) for x in co_partners])
 
     else:
@@ -52,7 +69,7 @@ def Protein_view(P_id, organism):
         node = entrezID + '/' + domain
 
         # check for missing domains in the transcript (for visualization):
-        if domain not in unique_domains:
+        if domain not in i.unique_domains:
             missing_domain.append(node)
 
         # add domain interactions to the graph:
@@ -122,8 +139,7 @@ def Protein_view(P_id, organism):
         pd_interaction = []
 
     # get a list of all Isoforms of the selected transcript
-    gene_ID = Ensemble_geneID
-    transcripts = pr.gene_to_all_transcripts(gene_ID, organism)
+    transcripts = pr.gene_to_all_transcripts(i.Ensemble_geneID, organism)
 
     if len(transcripts) >= 1:
 
@@ -157,8 +173,7 @@ def Protein_view(P_id, organism):
     else:
         pd_isoforms = []
 
-    return nodes, edges, unique_domains, text1, tran_name, Ensemble_geneID, entrezID, gene_description, droped1, droped2, \
-        trID, p, df_missed, pd_interaction, pd_isoforms, co_partners
+    return ProteinView(i, nodes, edges, df_missed, pd_interaction, pd_isoforms)
 
 
 def edges_by_protein(g):
@@ -186,7 +201,7 @@ def Interacted_domain(protein_edges, entrezID, missing_domain):
             DDI_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
             DDI_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
             edges.append(e)
-    return edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2
+    return InteractedDomains(edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2)
 
 
 def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_domain, organism):
@@ -204,12 +219,11 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
         # select first protein
         if protein != entrezID:
             # Search for interacted domains
-            edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2 = Interacted_domain(protein_edges[protein],
-                                                                                      entrezID, missing_domain)
+            interacted = Interacted_domain(protein_edges[protein], entrezID, missing_domain)
 
             # check if any edge 'confidence' is original and add to the list
             curr_predicted = set()
-            for e in edges:
+            for e in interacted.edges:
                 try:
                     if e[2]['confidence'] == 'original':
                         curr_predicted.add('original')
@@ -224,7 +238,7 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
             curr_predicted = max(curr_predicted, key=lambda x: confidences[x])
             predicted.append(curr_predicted)
             IDs.append(protein)
-            p = len(lost_edges) / (len(DDI_edges) + len(lost_edges))
+            p = len(interacted.lost) / (len(interacted.retained) + len(interacted.lost))
             p = float("{0:.2f}".format(p))
             perc.append(p * 100)
 
@@ -235,10 +249,10 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
             status.append(st)
 
             Interactions.append(pr.entrez_to_name(protein, organism))
-            DDIs.append(', '.join(DDI_edges))
-            lost_DDIs.append(', '.join(lost_edges))
-            DDIs2.append(', '.join(DDI_edges2))
-            lost_DDIs2.append(', '.join(lost_edges2))
+            DDIs.append(', '.join(interacted.retained))
+            lost_DDIs.append(', '.join(interacted.lost))
+            DDIs2.append(', '.join(interacted.retained_links))
+            lost_DDIs2.append(', '.join(interacted.lost_links))
 
     return pd.DataFrame(list(zip(Interactions, IDs, DDIs2, lost_DDIs2, DDIs, lost_DDIs, perc, status, predicted)),
                         columns=['Protein name', 'NCBI gene ID', 'Retained DDIs', 'Lost DDIs', 'retained DDIs',

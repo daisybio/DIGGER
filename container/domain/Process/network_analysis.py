@@ -244,7 +244,7 @@ def Construct_network(proteins_id, missing, job_ID, organism):
 
     nx.write_graphml(weighted_G, f'{jobs_networks_path}/{job_ID}.graphml')
 
-    return nodes, E, pd_interaction, pd_html
+    return nodes, E, pd_html
 
 
 def analysis_input_isoforms(Inputs, organism):

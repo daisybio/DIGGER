@@ -5,6 +5,7 @@ import pickle
 import pandas as pd
 import numpy as np
 import os
+from typing import NamedTuple
 
 from domain.Process import queries
 from domain.Process.load_data import gid2name_all, pfam_names
@@ -14,6 +15,14 @@ cwd = os.getcwd()
 
 # invert gid2name_all for every organism
 gid2name_all_inverted = {k: {v: k for k, v in v.items()} for k, v in gid2name_all.items()}
+
+
+class GeneInfo(NamedTuple):
+    tran_name: str
+    gene_name: str
+    Ensemble_geneID: str
+    entrezID: str
+    gene_description: str
 
 
 def entrez_to_name(entrezID, organism):
@@ -92,7 +101,7 @@ def _gene_info(tdata):
     except TypeError:
         gene_description = False
 
-    return tran_name, gene_name, Ensemble_geneID, entrezID, gene_description
+    return GeneInfo(tran_name, gene_name, Ensemble_geneID, entrezID, gene_description)
 
 
 def coordinate_to_exonID(gene_id, s1, e1, organism):

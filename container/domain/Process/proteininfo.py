@@ -23,16 +23,11 @@ def get_protein_info(ID, organism):
     #Get data about the input transcript or the protein
     info, trID = ID_mapper(ID, organism)
     if info == 0: return 0
-    (
-        domains, unique, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,
-        entrezID,
-        gene_description, exons, droped1, droped2, exons_in_interface, co_partners, co_partner_edges) = info
     #save Image of protein Structure
 
-    Protein_structure(trID, exons, domains, images_path, trID, exons_in_interface)
+    Protein_structure(trID, info.exons, info.domains, images_path, trID, info.exons_in_interface)
 
-    return (domains, unique, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,
-            entrezID, gene_description, exons, droped1, droped2, trID, images_path, co_partners, co_partner_edges)
+    return info
 
 
 def ID_mapper(ID, organism):

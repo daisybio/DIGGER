@@ -6,7 +6,6 @@
  "container/domain/Process/exon.py::exon_table": 13.7,
  "container/domain/Process/exonstodomain.py::load_obj": 1.0,
  "container/domain/Process/exonstodomain.py::vis_node_": 25.1,
- "container/domain/Process/exonstodomain.py::vis_node": 3.0,
  "container/domain/Process/exonstodomain.py::expand_table": 3.0,
  "container/domain/Process/exonstodomain.py::exon_3D": 13.0,
  "container/domain/Process/exonstodomain.py::input_transcript": 4.0,
