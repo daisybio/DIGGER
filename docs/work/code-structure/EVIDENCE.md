@@ -28,6 +28,8 @@ No application code changed. `container/conftest.py` gained a fixture that trans
 | A5 | The shell steps of the workflow in a clean clone, with one byte added to `data.zip` | `data.zip: FAILED`, exit code 1. With the original file the check passes and the database is built in 59 s |
 | A11, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py -k "A11 or A22 or A23"` | 3 passed |
 | A16 | `browser_check.py record` with the old code, then `compare` with the current code | No difference in 10 pages. A deliberately wrong endpoint for edges of high confidence was reported on the mouse transcript and exon pages |
+| A4, A5 | Pull request #77, runs 51167143491 and 51167530920 | The first run downloaded and cached the archives; all 122 tests passed, but the complexity check rejected `snapshot_reader.py`. After the fix in db5da41 the second run restored the archives from the cache and is green |
+| A20 | `harness.sh` on db5da41 | Exit code 0, 122 passed in 309.81 s, 295 functions checked without a CRAP violation |
 
 ### Baseline of the old code
 Recorded in `baseline/baseline.json` by `baseline/record.py`, and in `baseline/browser.json.gz` by `baseline/browser_check.py`.
