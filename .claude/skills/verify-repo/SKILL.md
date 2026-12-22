@@ -18,6 +18,7 @@ Scripts live in .claude/skills/verify-repo/scripts/ and are configured in config
 | browser graphs | `bash docs/work/code-structure/baseline/baseline.sh new python /baseline/browser_check.py compare` | vis-network draws the same nodes and edges as the code of 941c095, for every filter and confidence switch; needs the image `digger-browser` (`docker/browser.Dockerfile`), internet access and `baseline.sh prepare` | about 40 s | laptop |
 | shared data | `... dpython.sh -m pytest -q domain/test_shared_data.py` | graphs load once before the fork without a database connection, pages need at most 30 queries, NEASE runs saved without a graph open, parallel drawing works | about 30 s | laptop |
 | NEASE runs | `... dpython.sh -m pytest -q domain/test_nease_runs.py` | saved runs hold no graph and give the same tables in a fresh process, old runs open, overlapping runs do not influence each other | about 3 min | laptop |
+| logging | `... dpython.sh -m pytest -q domain/test_logging.py` | production logs INFO but not DEBUG, submitted IDs stay out of the log, a failed NEASE run logs its traceback | about 10 s | laptop |
 | cleanup | `... dpython.sh -m pytest -q domain/test_auto_clean.py` | `auto_clean.sh` deletes exactly what its dry run lists and stops without the eternal folder | about 1 s | laptop |
 
 Where: set `cluster` for any check that needs a GPU, a licence, a large download or sensitive data. Do not run those locally.

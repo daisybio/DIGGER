@@ -55,6 +55,34 @@ Nodes and edges drawn at first load: human transcript 11/10, 9/13 and 189/189; m
 - `ppi_data_mouse` holds six rows, all with human IDs. Residue evidence therefore cannot be covered for mouse; PLAN.md had asked for it.
 - The NEASE result page asks Enrichr for its list of libraries each time it is opened. The snapshot tests replace that answer.
 
+## Phase 2: dead code, logging and data access (2026-12-22)
+Three commits: "Remove unused code, templates and static files", "Send the messages of the web app and NEASE to logging" and "Collect all SQL statements in Process/queries.py". No golden file changed.
+
+| Criterion | Command | Result |
+|---|---|---|
+| Search before deletion | `git grep` for every name in ADR 0010 | Only the definitions, the complexity baseline and the acceptance test mention them |
+| A6 | `test_code_structure.py -k test_A6`, which includes `manage.py check` and `collectstatic` | Pass |
+| A7, A9, A11, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py` | 5 passed |
+| A8 | `test_A8` with production settings and an empty PostgreSQL 16 | Pass. `test_logging.py` checks the same with SQLite in the harness |
+| A10 | `test_A10` with the human folder mounted a second time as the organism `extra`, and database views for its tables | Pass. The first attempt failed, because `nease/load.py` had imported the dictionary of organisms by name; it now reads it through the module |
+| A19 | `test_nease_runs.py` | 8 passed |
+| A1, A2 | `test_page_snapshots.py`, `test_nease.py`, `test_structure_snapshots.py`; `git diff 941c095` on the old golden files | Pass after every commit; the diff is empty |
+| A20, item 6 | `harness.sh` | Exit code 0, 122 passed in 368 s, 281 functions checked without a CRAP violation |
+| A20, items 5 and 1 | The tests of `harness.sh` in two or three containers at once, then `crap.py` on the combined coverage and `manage.py check` | 125 passed each time, no CRAP violation. `harness.sh` itself was not run for these two items. After the last change to `nease/load.py` all tests ran again, but not the complexity check |
+
+Sample of the new log at level INFO:
+```
+22:34:23 INFO domain.views: Submitted NEASE job with params: human, Standard, 0.05, False, False, 0.05, 0.95, False, ['high']
+22:34:23 INFO domain.nease.process: Delta PSI column was not found. Proceeding with all events (no filtering)
+22:34:30 INFO domain.nease.nease: No known linear motif are affected by AS
+22:34:35 ERROR domain.views: NEASE run failed
+```
+
+### Findings
+- Only the logger `domain` writes to the container log. With production settings, Django does not write the traceback of an unhandled error to the console; it tries to mail it to the placeholder address in `ADMINS`. This was the same before.
+- `nease/file_equality_check.py` reads `/home/elias/DIGGER/...` and is not imported anywhere. It is not on the list in ADR 0010, so it was only converted to logging.
+- `queries.py` was not yet run against PostgreSQL with data. That is part of A21 in phase 5.
+
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
 - The Docker build step of the workflow was not rehearsed locally, because it would replace the local image `digger-web`.
