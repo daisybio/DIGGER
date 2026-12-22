@@ -103,6 +103,19 @@ Four commits: 48cc2a8 (named results), 735272f (NEASE result context), 00939c9 (
 ### Findings
 - **Some human exon pages return HTTP 500.** Two of 130 random exons failed, ENSE00003805136 and ENSE00003647082, with `KeyError: 'False'` in `TranscriptsID_to_table`. The lookup of the gene returns `False` when it finds no NCBI gene ID, and the page then uses this value as an ID. The error is older than this task and was not fixed, because this task must not change behaviour. It is reported as issue #79.
 
+## Phase 4: graph data as JSON and shared templates (in progress)
+### Commit 1: snapshot reader (2026-12-23)
+Both readers accept the old JavaScript objects and the new JSON scripts. No application code and no golden file changed.
+
+| Criterion | Command | Result |
+|---|---|---|
+| A15, A3 | `baseline.sh new python -m pytest test_code_structure.py -k 'A3 or A14 or A15'` | `test_A3` and `test_A15` pass. `test_A14` fails, as expected before item 4, because four modules still write JavaScript objects |
+| A15 on pages without item 4 | `dpython.sh -m pytest domain/test_page_snapshots.py domain/test_structure_snapshots.py domain/test_snapshot_reader.py` | 40 passed |
+| Changes are noticed in the JSON form | `test_reader_notices_changes_in_json` | A missing node, a missing edge, another label, another endpoint and another confidence are each noticed |
+| Fast checks | `fast.sh` | 72 passed, no CRAP violation |
+
+The reader expects one flat list per graph. Each item names its confidence, and `width` is a multiple of `WIDTH_SCALE`. This is the form that `test_A3`, `test_A14` and `test_A15` use.
+
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
 - The Docker build step of the workflow was not rehearsed locally, because it would replace the local image `digger-web`.
