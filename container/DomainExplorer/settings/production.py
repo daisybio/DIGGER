@@ -19,6 +19,9 @@ DEBUG = True if debug_env == 'True' else False
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()] \
     or ['exbio.wzw.tum.de']
 
+# The site is served over HTTPS under several host names, while BASE_URL names only one of them.
+CSRF_TRUSTED_ORIGINS = CSRF_TRUSTED_ORIGINS + [f'https://{host}' for host in ALLOWED_HOSTS]
+
 # Database
 # https://docs.djangoproject.com/en/2.2/ref/settings/#databases
 

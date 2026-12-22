@@ -25,10 +25,18 @@ def info_tables(name, organism, db_type, p_value):
     return tables
 
 
+def is_number(cell):
+    try:
+        float(cell)
+    except ValueError:
+        return False
+    return True
+
+
 def summarize(tables):
     def digest(df):
         # Cells such as "Affected binding" list partners in set-iteration order, which changes between runs.
-        order_free = df.astype(str).applymap(lambda cell: "".join(sorted(cell)))
+        order_free = df.astype(str).applymap(lambda cell: cell if is_number(cell) else "".join(sorted(cell)))
         rows = order_free.sort_values(list(df.columns)).to_csv(index=False)
         return hashlib.sha256(rows.encode()).hexdigest()
     return {name: {"rows": len(df), "sha256": digest(df)} for name, df in sorted(tables.items())}

@@ -188,7 +188,7 @@ non_symmetrical_only: Run classical gene set enrichment for only non-symmetrical
 
 ```python
 # Run on KEGG gene set
-events.classic_enrich(gseapy_databases=['KEGG_2019_Human'],non_symmetrical_only=True)
+events.classic_enrich(gseapy_databases=['KEGG_2026'],non_symmetrical_only=True)
 ```
 
 

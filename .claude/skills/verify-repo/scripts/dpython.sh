@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs `python ARGS` in the digger-verify image (Python 3.7 / Django 2.2, the production pin).
+# Runs `python ARGS` in the digger-verify image (Python 3.12 / Django 5.2, the production pin).
 # pytest runs inside container/ because the app opens 'domain/data/...' relative to it; coverage paths are rewritten to repo-relative.
 set -e
 root=$(git rev-parse --show-toplevel)

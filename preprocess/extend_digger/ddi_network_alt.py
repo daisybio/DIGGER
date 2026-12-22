@@ -8,8 +8,8 @@ mart_table = pd.read_csv('sourcedata/mart_export.txt', sep='\t', dtype={'Gene st
                                                                         'UniProtKB/Swiss-Prot ID': str,
                                                                         'NCBI gene (formerly Entrezgene) ID': str})
 
-mart_table.rename(columns={'Gene stable ID': 'GeneID', 'UniProtKB/Swiss-Prot ID': 'UniProtID',
-                           'NCBI gene (formerly Entrezgene) ID': 'EntrezID'}, inplace=True)
+mart_table = mart_table.rename(columns={'Gene stable ID': 'GeneID', 'UniProtKB/Swiss-Prot ID': 'UniProtID',
+                                        'NCBI gene (formerly Entrezgene) ID': 'EntrezID'})
 
 
 uniprot_to_entrez_dict = mart_table.set_index('UniProtID')['EntrezID'].to_dict()

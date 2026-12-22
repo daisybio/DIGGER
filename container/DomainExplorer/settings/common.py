@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/2.2/ref/settings/
 
 import sys
 import os
+from urllib.parse import urlparse
 from os.path import abspath, basename, dirname, join, normpath
 
 # ##### ENVIRONMENT CONFIGURATION #########################
@@ -134,7 +135,8 @@ DEBUG = False
 
 # finally grab the SECRET KEY
 try:
-    SECRET_KEY = open(SECRET_FILE).read().strip()
+    with open(SECRET_FILE) as secret_file:
+        SECRET_KEY = secret_file.read().strip()
 except IOError:
     try:
         from django.utils.crypto import get_random_string
@@ -190,3 +192,7 @@ TO_HTML_RESPONSIVE_PARAMETERS = {
 }
 
 BASE_URL = env('BASE_URL', default='http://localhost:8000')
+
+# Django 4+ compares the browser's Origin with the scheme Django sees; behind the HTTP-only nginx an HTTPS site would get 403 on every POST.
+_base = urlparse(BASE_URL)
+CSRF_TRUSTED_ORIGINS = [f'{_base.scheme}://{_base.netloc}']

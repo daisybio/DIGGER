@@ -232,7 +232,7 @@ def best_coefficients_rand(info: dict, gold_standard: set, background_data: list
 
     while i < iterations:
         coefficients = np.random.randint(1, 101, num_sources)
-        coefficients = tuple(coefficients)
+        coefficients = tuple(coefficients.tolist())
 
         # make sure we don't try the same coefficients again
         if coefficients in tested:
@@ -330,7 +330,7 @@ def create_wrong_assocations(sources, source_address, result_address):
         # remove them from all interactions in general
         all_possible_cf_for_dom = common_factors - number_cf_for_dom
         # randomly get the same amount of interactions from the rest (= node degree)
-        wrong_cfs = random.sample(all_possible_cf_for_dom, len(number_cf_for_dom))
+        wrong_cfs = random.sample(sorted(all_possible_cf_for_dom), len(number_cf_for_dom))
         # save it
         wrongcf_foreach_dom[dom] = wrong_cfs
 
@@ -420,7 +420,7 @@ def assign_interaction(sources, result_address, continue_flag=False, coefficient
             continue
     # plot_density_by_source(scores)
 
-    train_set = random.sample(gold_standard, int(len(gold_standard) / 2))
+    train_set = random.sample(sorted(gold_standard), int(len(gold_standard) / 2))
 
     test_set = gold_standard - set(train_set)
     print("Length of gold standard:", len(gold_standard))
@@ -478,7 +478,7 @@ def assign_interaction(sources, result_address, continue_flag=False, coefficient
             # print(line_sp[5])
 
         print("Negatives", len(negatives))
-        gold_standard_negative_set = random.sample(negatives, len(gold_standard))
+        gold_standard_negative_set = random.sample(sorted(negatives), len(gold_standard))
 
     elif neg_model == 2:
         max_pair = ''

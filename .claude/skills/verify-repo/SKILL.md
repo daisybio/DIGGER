@@ -8,7 +8,7 @@ Scripts live in .claude/skills/verify-repo/scripts/ and are configured in config
 |---|---|---|---|---|
 | fast | `bash .claude/skills/verify-repo/scripts/fast.sh` | lint, fast tests, CRAP and complexity of changed functions (also runs as the Stop hook) | about 35 s (budget 60 s) | laptop |
 | full | `bash .claude/skills/verify-repo/scripts/harness.sh` | all tests except the NEASE sweep (incl. the 35 s p-value monotonicity check), `manage.py check`, CRAP ratchet | about 70 s | laptop |
-| final | `bash .claude/skills/verify-repo/scripts/harness.sh --mutation --base <ref>` | full + mutation score of changed code. BLOCKED until the Python upgrade (mutmut not in the 3.7 image) | | laptop |
+| final | `bash .claude/skills/verify-repo/scripts/harness.sh --mutation --base <ref>` | full + mutation score of changed code. runs in the digger-verify image (about 25 min; one worker, 5 GB cap, score informational) | | laptop |
 | NEASE sweep | `bash .claude/skills/verify-repo/scripts/dpython.sh -m pytest -q domain/tests.py` | no parameter combination of the 6912 crashes NEASE (asserts no values) | hours; ask me first | laptop |
 | golden snapshot | `... dpython.sh -m pytest -q domain/test_nease.py -m fast` | Standard.tsv/human NEASE tables unchanged (order-free hash); regenerate only on purpose with `UPDATE_GOLDEN=1` | about 20 s | laptop |
 | handoff + settings | `... dpython.sh -m pytest -q domain/test_handoff.py domain/test_settings_guard.py` | HIPPIE token accepts only fresh, correctly signed, valid input; production settings stay locked down | about 8 s | laptop |

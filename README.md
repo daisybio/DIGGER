@@ -35,6 +35,7 @@ unzip nease_data.zip -d container/domain/nease/
 cp .env.sample .env   # now edit the .env file 
 
 # Deploy and build the containers
+# (the database image is postgres:16 with the volume postgres16_data; to move an existing postgres:12 database see docs/work/dependency-upgrade/POSTGRES-RUNBOOK.md)
 docker-compose up -d --build
 
 # Apply migrations (make sure the containers are up an running, else you will get an error)

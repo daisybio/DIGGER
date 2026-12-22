@@ -6,7 +6,7 @@ import pandas as pd
 from .functions import *
 import statsmodels.api as sm
 import gseapy as gp
-import pickle5 as pickle
+import pickle
 import traceback
 
 
@@ -479,7 +479,7 @@ class run(object):
         pd.DataFrame Object
 
         Example:
-            gseapy_databases=['KEGG_2019_Human', 'Reactome_2016','WikiPathways_2019_Human']
+            gseapy_databases=['KEGG_2026', 'Reactome_Pathways_2024', 'WikiPathways_2024_Human']
 
         """
 
