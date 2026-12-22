@@ -8,7 +8,7 @@ After every commit: page snapshots, golden NEASE snapshot, full enrichment table
 - Commits: (1) additional snapshots and baselines, (2) browser check, (3) workflow.
 - Touches: `container/domain/test_*.py`, new files in `test_files/golden/`, `verify-repo` scripts and their description, `.github/workflows/tests.yml`. No application code.
 - Details:
-  - Mouse inputs are chosen so that the pages contain domains, missing domains and residue evidence. NEASE uses `Standard.tsv` for human and `rMATS.txt` for mouse.
+  - Mouse inputs are chosen so that the pages contain domains and missing domains. The mouse data holds no residue evidence (EVIDENCE.md, phase 1). NEASE uses `Standard.tsv` for human and `rMATS.txt` for mouse.
   - Run IDs, dates, job links and CSRF tokens become placeholders. The new tests compare table cells in order, because the existing test sorts the words of a row. Values whose order differs between processes are sorted within their cell only.
   - The browser check counts nodes and edges in headless Chromium and collects console errors. It is a prototype first; if it does not work reliably, the fallback is a check by hand in the browser, and SPEC.md is updated with the user's consent.
   - Graph references keep each node and edge as a structured record, so that endpoints, labels and confidences stay together.
@@ -77,3 +77,4 @@ Codex wrote `tests/acceptance/test_code_structure.py` from SPEC.md alone. It was
 - `test_A14` looks for graph data that is a list directly in the template context. Today the transcript page holds one list per confidence in a dictionary. SPEC.md asks for lists of dictionaries, so phase 4 either passes flat lists or proposes a change of the test to the user.
 - `test_A3` feeds JSON to the snapshot reader, so it passes only after the reader changes in phase 4. In phase 1, A3 is shown by deliberate changes to recorded pages.
 - `test_A11`, `test_A16`, `test_A21`, `test_A22` and `test_A23` read recordings of the unchanged code from the file named in `DIGGER_BASELINE`. Phase 1 creates this file in the format that the test file describes. `test_A16` also needs Playwright in the verification image, which is not a runtime dependency.
+- `test_A16` cannot pass, for three reasons found in phase 1. Playwright calls `vis.Network` in `wait_for_function`, which raises an error, so the expression needs `Boolean(...)`. The test compares the networks of a page in the order Chromium returns them, and that order varies. It requires a drawn graph on the NEASE page, but NEASE draws with plotly, not with vis-network. `baseline/browser_check.py` checks A16 without these problems. The correction of the test waits for the user.

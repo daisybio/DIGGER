@@ -10,3 +10,7 @@ Gotchas:
 - Pages run raw SQL on tables created by `manage.py import_datasets`. `container/conftest.py` makes `django_db` tests use `container/run/dev.sqlite3` (each test in a rolled-back transaction) and aborts the run with a hint if that file is missing. Build it once with `manage.py migrate && manage.py import_datasets` (85 s, 590 MB, gitignored).
 - The app opens `domain/data/...` relative to `container/`, so pytest and `manage.py` must run with `container/` as the working directory. `dpython.sh` does this.
 - Invariant: `_redirect_to_id_job` requires every submitted ID to match the Ensembl pattern, for both `receive_token` and the `network` form. Mixed valid and invalid IDs are rejected; `test_handoff.py` covers this with a parametrized test, of which two cases per view are marked fast.
+- The symbol search uses `ILIKE`, which SQLite does not know. `container/conftest.py` translates it to `LIKE` in tests. With `runserver` on SQLite, `/isoform_level` still fails for every single search term.
+- The mouse table `ppi_data_mouse` holds six rows with human IDs, so mouse pages never show residue evidence.
+- In the mouse `DDI.pkl`, 13,026 of 30,400 edges have no `confidence`. The network page returns HTTP 500 when two submitted proteins interact through such an edge. `network_92_mouse_genes.txt` avoids them.
+- The partner that an exon page preselects depends on set order when several partners have the same percentage.

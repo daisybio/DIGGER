@@ -5,4 +5,52 @@
 - Baseline with the new mouse data and the unchanged code of 941c095: `harness.sh` → exit code 0, 93 passed in 595.62 s, `manage.py check` passes, 266 functions checked without a CRAP violation. Other containers were running on the laptop, so the time is not a reference value.
 - The 23 acceptance tests in `tests/acceptance/test_code_structure.py` were read but not run as a whole.
 
+## Phase 1: safety net (2026-12-22)
+No application code changed. `container/conftest.py` gained a fixture that translates `ILIKE` for SQLite.
+
+### Inputs
+| Page | Human | Mouse |
+|---|---|---|
+| Gene | RAD51, ENSG00000051180 | Rad51, ENSMUSG00000027323 |
+| Transcript | TP53, ENST00000269305 | Rad51, ENSMUST00000151406 |
+| Transcript with a missing domain that has interactions | TP53, ENST00000413465 | Cbl, ENSMUST00000206147 |
+| Exon with two domains | ENSE00003611871 | ENSMUSE00001280261 |
+| Exon without a domain | ENSE00003605891 | ENSMUSE00001312030 |
+| Network | the existing list of 100 genes | the mouse genes with the same symbols, without two that crash the page: 92 genes |
+| NEASE | `Standard.tsv` | `rMATS.txt` |
+
+### Results
+| Criterion | Command | Result |
+|---|---|---|
+| A2 | `UPDATE_GOLDEN=1` with `test_structure_snapshots.py`, then four runs in separate processes | 29 passed in each run. 25 new golden files, 488 KB. About 15 s for the pages and 25 s for NEASE |
+| A2 | The same tests and the old snapshots in a clean clone with the Zenodo archives and a new database | 29 and 7 passed |
+| A3 | `test_structure_snapshot_notices` | A changed cell, a missing row, a missing edge, another endpoint, another confidence and another label are each noticed. `test_A3` itself fails until the reader changes in phase 4, as planned |
+| A5 | The shell steps of the workflow in a clean clone, with one byte added to `data.zip` | `data.zip: FAILED`, exit code 1. With the original file the check passes and the database is built in 59 s |
+| A11, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py -k "A11 or A22 or A23"` | 3 passed |
+| A16 | `browser_check.py record` with the old code, then `compare` with the current code | No difference in 10 pages. A deliberately wrong endpoint for edges of high confidence was reported on the mouse transcript and exon pages |
+
+### Baseline of the old code
+Recorded in `baseline/baseline.json` by `baseline/record.py`, and in `baseline/browser.json.gz` by `baseline/browser_check.py`.
+
+| Page | SQL queries, human / mouse | Median time in ms, human / mouse |
+|---|---|---|
+| gene | 3 / 3 | 5.6 / 4.5 |
+| transcript | 10 / 8 | 131.0 / 100.2 |
+| exon | 7 / 6 | 25.1 / 17.3 |
+| multiple | 32 / 28 | 101.1 / 47.0 |
+| network | 0 / 0 | 51.7 / 8.3 |
+| nease | 2 / 2 | 42.9 / 28.0 |
+
+Memory: 2,166 MB with two gunicorn workers (`measure_pss.py`, master 629 MB, workers 763 and 774 MB). It was measured while other tests were running.
+
+Nodes and edges drawn at first load: human transcript 11/10, 9/13 and 189/189; mouse transcript 3/2, 9/9 and 14/13; human network 100/1,296; mouse network 33/132; human and mouse multiple-query page 8/16 and 7/10.
+
+### Findings
+- **Mouse network analysis fails with the published data.** In the mouse `DDI.pkl` of Zenodo, 13,026 of 30,400 edges have no `confidence`. `network_analysis.py` reads this value without a default, so the page returns HTTP 500 as soon as two submitted proteins interact through such an edge. Two of the first 94 mouse genes were enough. The error is older than this task and was not fixed, because this task must not change behaviour.
+- The mouse file also names a confidence `medium`, where the other files say `mid`.
+- `ppi_data_mouse` holds six rows, all with human IDs. Residue evidence therefore cannot be covered for mouse; PLAN.md had asked for it.
+- The NEASE result page asks Enrichr for its list of libraries each time it is opened. The snapshot tests replace that answer.
+
 ## Shortcuts
+- The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
+- The Docker build step of the workflow was not rehearsed locally, because it would replace the local image `digger-web`.
