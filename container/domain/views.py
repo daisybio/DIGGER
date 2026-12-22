@@ -202,14 +202,6 @@ def exon(request, organism, exon_ID):
     else:
         domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, number = v
 
-    # only if the exon code for domains with known interactions
-    nodes_domainV = {}
-    edges_domainV = {}
-    switcher = []
-    switcher_js = []
-    first = []
-    maxx = 0
-
     # Interactionview
     Interactiveview_select = {}
     first_victim = []
@@ -219,29 +211,11 @@ def exon(request, organism, exon_ID):
         # ProteinView
         nodes, edges, pd_interaction = ex.vis_exon(domains, entrezID, gene_name, exon_ID, organism)
 
-        # DomainView
-        first = domains[0]
-        for pfams in domains:
-            n, e = exd.vis_node_(entrezID + "." + pfams, organism)
-            if len(e['original']) > maxx:
-                maxx = len(e)
-                first = pfams
-            if len([val for sublist in e.values() for val in sublist]) != 0:
-                # initialise keys with empty list if they don't exist
-                for key in n.keys():
-                    if key not in nodes_domainV:
-                        nodes_domainV[key] = []
-                for key in e.keys():
-                    if key not in edges_domainV:
-                        edges_domainV[key] = []
-
-                nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-                edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-                switcher.append('<option value="' + pfams + '"> ' + pfams + '</option>')
-                switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
+        domain_view = exd.domain_view(entrezID, domains, [], organism)
 
     else:
         nodes, edges, pd_interaction = {}, {}, []
+        domain_view = exd.DomainView({}, {}, [], [], [], [])
 
     # PPI res interfaces on the exon:
     # table: HTML table with all PPIs that have res interface mapped to the exon
@@ -310,17 +284,17 @@ def exon(request, organism, exon_ID):
         'pv_nodes': nodes,
         'pv_edges': edges,
 
-        'first_domain': first,
-        'switch1': switcher,
-        'switch2': switcher_js,
-        'Domainview_edges': edges_domainV,
-        'Domainview_nodes': nodes_domainV,
+        'first_domain': domain_view.first_domain,
+        'switch1': domain_view.options,
+        'switch2': domain_view.cases,
+        'Domainview_edges': domain_view.edges,
+        'Domainview_nodes': domain_view.nodes,
 
         'Interactiveview_select': Interactiveview_select,
         'first_vict': first_victim,
         'first_name': first_name,
 
-        'enable_Proteinview': len(edges_domainV.get('original')) < 70 if edges_domainV.get('original') else True,
+        'enable_Proteinview': len(domain_view.edges.get('original', [])) < 70,
     }
     return render(request, 'visualization/exon.html', context)
 
@@ -381,63 +355,14 @@ def transcript(request, P_id, organism):
              "Protein-protein interaction", 'Confidence']]
         pd_interaction = pd_interaction.to_html(table_id='Interaction_table', **settings.TO_HTML_RESPONSIVE_PARAMETERS)
 
-    # Get ID of missing domains with interactions
+    missing_domains = []
     if len(missed) != 0:
         missing_domains = missed['Pfam ID'].unique()
         missed = missed.to_html(**settings.TO_HTML_PARAMETERS)
 
-    nodes_domainV = {}
-    edges_domainV = {}
-    switcher = []
-    switcher_js = []
-    first = unique[0]
-    maxx = 0
+    domain_view = exd.domain_view(entrezID, unique, missing_domains, organism)
 
-    # DomainView for retained domains
-    for pfams in unique:
-        n, e = exd.vis_node_(entrezID + "." + pfams, organism)
-        if len(e['original']) > maxx:
-            maxx = len(e)
-            first = pfams
-        if len([val for sublist in e.values() for val in sublist]) != 0:
-            # initialise keys with empty list if they don't exist
-            for key in n.keys():
-                if key not in nodes_domainV:
-                    nodes_domainV[key] = []
-            for key in e.keys():
-                if key not in edges_domainV:
-                    edges_domainV[key] = []
-
-            nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-            edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-
-            switcher.append('<option value="' + pfams + '"> ' + pfams + '</option>')
-            switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
-
-    # DomainView for missing domains
-    switcher_m = []
-    if len(missed) != 0:
-        for pfams in missing_domains:
-            n, e = exd.vis_node_(entrezID + "." + pfams, organism, missing=True)
-            if len(e['original']) > maxx:
-                maxx = len(e)
-                first = pfams
-            if len([val for sublist in e.values() for val in sublist]) != 0:
-                # initialise keys with empty list if they don't exist
-                for key in n.keys():
-                    if key not in nodes_domainV:
-                        nodes_domainV[key] = []
-                for key in e.keys():
-                    if key not in edges_domainV:
-                        edges_domainV[key] = []
-
-                nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-                edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-                switcher_m.append('<option value="' + pfams + '"> ' + pfams + ' (missing in the isoform) </option>')
-                switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
-
-    # get total length of edges_domainV to determine disable_Proteinview
-    len_edges_domainV = len([val for sublist in edges_domainV.values() for val in sublist])
+    len_edges_domainV = sum(len(group) for group in domain_view.edges.values())
 
     context = {
         'dt': info.exon_table,
@@ -463,12 +388,12 @@ def transcript(request, P_id, organism):
         'first_vict': first_victim,
         'first_name': first_name,
 
-        'first_domain': first,
-        'switch1': switcher,
-        'switch1_missing': switcher_m,
-        'switch2': switcher_js,
-        'Domainview_edges': edges_domainV,
-        'Domainview_nodes': nodes_domainV,
+        'first_domain': domain_view.first_domain,
+        'switch1': domain_view.options,
+        'switch1_missing': domain_view.missing_options,
+        'switch2': domain_view.cases,
+        'Domainview_edges': domain_view.edges,
+        'Domainview_nodes': domain_view.nodes,
 
         # make it make sense
         'enable_Proteinview': (len_edges_domainV < 200 or len(unique) + len(missed) == 1),

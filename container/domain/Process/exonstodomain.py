@@ -44,6 +44,15 @@ class TranscriptInfo(NamedTuple):
     co_partner_edges: list
 
 
+class DomainView(NamedTuple):
+    nodes: dict
+    edges: dict
+    first_domain: str
+    options: list
+    missing_options: list
+    cases: list
+
+
 # load the network
 def load_obj(name):
     with open('domain/data/' + name + '.pkl', 'rb') as f:
@@ -140,6 +149,33 @@ def vis_node_(node, organism, missing=False):
                                          f'WIDTH_SCALE, color:  {colour} }},')
 
     return N, E
+
+
+def domain_view(entrezID, domains, missing_domains, organism):
+    """Merge the graphs of all domains of a protein. `domains` must not be empty."""
+    nodes = {}
+    edges = {}
+    options = []
+    missing_options = []
+    cases = []
+    first = domains[0]
+    maxx = 0
+    for pfam, missing in [(d, False) for d in domains] + [(d, True) for d in missing_domains]:
+        n, e = vis_node_(entrezID + "." + pfam, organism, missing=missing)
+        if len(e['original']) > maxx:
+            # This is the number of confidence groups, not of edges. Changing it would select other domains.
+            maxx = len(e)
+            first = pfam
+        if any(e.values()):
+            for merged, new in ((nodes, n), (edges, e)):
+                for confidence, items in new.items():
+                    merged.setdefault(confidence, []).extend(items)
+            if missing:
+                missing_options.append(f'<option value="{pfam}"> {pfam} (missing in the isoform) </option>')
+            else:
+                options.append(f'<option value="{pfam}"> {pfam}</option>')
+            cases.append(f'case "{pfam}": return node.source === "{pfam}";')
+    return DomainView(nodes, edges, first, options, missing_options, cases)
 
 
 def expand_table(table, unique_domains, entrezID, organism):
