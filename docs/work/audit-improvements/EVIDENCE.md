@@ -142,6 +142,8 @@ A22 after phase 3: gunicorn with three workers and production settings, PostgreS
 
 After the change to the downloads: `harness.sh` exit code 0, 93 passed, no CRAP violation. Acceptance tests: 11 passed, 13 skipped as before. nginx 1.30.9 with the prefix `/digger`: the configuration is valid, `/media/jobs/` returns 404 for UUID and numbered files, and other media return 200.
 
+Server test: the user deployed the branch and reported on 2026-12-22 that the test went well and that everything works. The first real cleanup run, at the following midnight, had not happened yet.
+
 ### Known limits
 - Saving a 1200 dpi plot needs several hundred MB for a moment. Several NEASE runs at the same time therefore need clearly more memory than the 3,442 MB measured at rest. The old code had the same peak.
 

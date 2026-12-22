@@ -1,5 +1,5 @@
 # NOTES: code structure (phase 4 of the 2026-12-22 audit)
-Status: not started. Starts after the user has tested phases 1 to 3 on the server (ADR 0008).
+Status: not started. The user tested phases 1 to 3 on the server successfully on 2026-12-22, so this can start once their pull request is merged (ADR 0008).
 This is input for `/align`, not an approved spec. Ask the user for the tier first.
 Line numbers and counts are from commit 9dedc18, before phases 1 to 3. Check them again before planning.
 
@@ -22,6 +22,12 @@ The code is easier to read and change, with no change in behaviour, page content
    - `setup/network_example_unused.html`, `code2.js`, `sigma.min.js`, and the commented-out code in `Process/`
 7. **Continuous integration.** There are no GitHub Actions. The page and NEASE tests need the data files and `run/dev.sqlite3`, which are not in git, so either run only the tests that need no data or provide a small data set. The user decides.
 8. **Pinned browser libraries.** `vis-network` and `feather-icons` load from unpkg without a version, so a new release can break pages or run changed code. Pin versions with integrity hashes, or serve them ourselves.
+
+## Related findings that change scientific results
+These came up in phase 3 and are not part of the restructuring. Handle them as separate changes, and only if the user decides so.
+- Pathways are looked up by name. 102 human pathways and 1 mouse pathway share a name with another one, so both rows show the result of the first. For example, "Apoptosis" from Reactome shows the Wikipathways result.
+- The mouse list of non-coding exons is a copy of the human one, so "remove non-in-frame exons" has no effect for mouse. A real mouse list needs a source.
+- `process_spycone` returns variables that it never sets, so the input type `Spycone` always fails. This was read in the code, not run.
 
 ## Out of scope
 - `preprocess/`, a new frontend framework, moving the graphs into a database, and a NEASE job queue.
