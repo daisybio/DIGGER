@@ -28,9 +28,10 @@ No application code changed. `container/conftest.py` gained a fixture that trans
 | A5 | The shell steps of the workflow in a clean clone, with one byte added to `data.zip` | `data.zip: FAILED`, exit code 1. With the original file the check passes and the database is built in 59 s |
 | A11, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py -k "A11 or A22 or A23"` | 3 passed |
 | A16 | `browser_check.py record` with the old code, then `compare` with the current code | No difference in 10 pages. A deliberately wrong endpoint for edges of high confidence was reported on the mouse transcript and exon pages |
-| A4, A5 | Pull request #77, runs 51167143491 and 51167530920 | The first run downloaded and cached the archives; all 122 tests passed, but the complexity check rejected `snapshot_reader.py`. After the fix in db5da41 the second run restored the archives from the cache and is green |
+| A4, A5 | Pull request #77, runs 51167143491 and 51167530920 | The first run downloaded and cached the archives; all 122 tests passed, but the complexity check rejected `test_snapshot_reader.py`. After the fix in db5da41 the second run restored the archives from the cache and is green |
 | A20 | `harness.sh` on db5da41 | Exit code 0, 122 passed in 309.81 s, 295 functions checked without a CRAP violation |
-| A2, A4, A5 | `test_code_structure.py` | `test_A4` and `test_A5` pass. `test_A2` fails: it counts `snapshot_reader.py`, a test helper added in the same commit as the golden files, as application code. `git diff 941c095` shows no change to application code |
+| A2, A4, A5 | `test_code_structure.py` | Pass. `test_A2` failed at first, because it took the test helper for application code. The user agreed to rename the helper and to rewrite the branch, so the commits have new hashes: db5da41, which the GitHub runs above name, is now 3170ff5 |
+| A16, A18 | `test_code_structure.py`, corrected with the user's consent | `test_A16` passes with the current code. `test_A18` fails on the link to vis-network without a version, which phase 5 changes |
 
 ### Baseline of the old code
 Recorded in `baseline/baseline.json` by `baseline/record.py`, and in `baseline/browser.json.gz` by `baseline/browser_check.py`.
@@ -49,7 +50,7 @@ Memory: 2,166 MB with two gunicorn workers (`measure_pss.py`, master 629 MB, wor
 Nodes and edges drawn at first load: human transcript 11/10, 9/13 and 189/189; mouse transcript 3/2, 9/9 and 14/13; human network 100/1,296; mouse network 33/132; human and mouse multiple-query page 8/16 and 7/10.
 
 ### Findings
-- **Mouse network analysis fails with the published data.** In the mouse `DDI.pkl` of Zenodo, 13,026 of 30,400 edges have no `confidence`. `network_analysis.py` reads this value without a default, so the page returns HTTP 500 as soon as two submitted proteins interact through such an edge. Two of the first 94 mouse genes were enough. The error is older than this task and was not fixed, because this task must not change behaviour.
+- **Mouse network analysis fails with the published data.** In the mouse `DDI.pkl` of Zenodo, 13,026 of 30,400 edges have no `confidence`. `network_analysis.py` reads this value without a default, so the page returns HTTP 500 as soon as two submitted proteins interact through such an edge. Two of the first 94 mouse genes were enough. The error is older than this task and was not fixed, because this task must not change behaviour. It is reported as issue #78.
 - The mouse file also names a confidence `medium`, where the other files say `mid`.
 - `ppi_data_mouse` holds six rows, all with human IDs. Residue evidence therefore cannot be covered for mouse; PLAN.md had asked for it.
 - The NEASE result page asks Enrichr for its list of libraries each time it is opened. The snapshot tests replace that answer.
