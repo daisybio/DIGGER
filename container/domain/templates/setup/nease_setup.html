@@ -71,7 +71,7 @@
 
   {% if error_msg %}
     <div class="alert alert-danger" role="alert">
-      {{ error_msg|safe }}
+      {{ error_msg }}
     </div>
   {% endif %}
   <div id="sizeWarning" class="alert alert-warning" style="display: none">
@@ -425,7 +425,7 @@
       // Update the label text
       const label = fileInput.nextElementSibling;
       if (label.classList.contains('custom-file-label')) {
-        label.innerHTML = fileName;
+        label.textContent = fileName;
       }
     });
   });
@@ -478,7 +478,7 @@
           // Create a new File object from the Blob
           const file = new File([blob], 'AL_NAWM.deltapsi.tsv', { type: blob.type });
           // update file label
-          document.getElementById('customFile').nextElementSibling.innerHTML = file.name;
+          document.getElementById('customFile').nextElementSibling.textContent = file.name;
 
           // Add the file to the file input
           const dataTransfer = new DataTransfer(); // Create a DataTransfer object

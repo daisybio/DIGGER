@@ -153,10 +153,10 @@ class run(object):
                 except Exception as e:
                     traceback.print_exc()
                     raise ValueError('Could not recognize the standard format. Did you select the correct input '
-                                     'format? <br> Please make sure your table matches '
-                                     'the standard format with these columns: <code>Gene ensembl ID</code>, '
-                                     '<code>EXON START</code>, <code>EXON END</code>, <code>dPSI (optional)</code>. '
-                                     '<br> Also ensure that the genomic coordinates of the exons correspond '
+                                     'format? Please make sure your table matches '
+                                     'the standard format with these columns: Gene ensembl ID, '
+                                     'EXON START, EXON END, dPSI (optional). '
+                                     'Also ensure that the genomic coordinates of the exons correspond '
                                      'to the correct genome build (i.e. hg38 (GRCh38) in human).')
 
             elif input_type == 'Whippet':

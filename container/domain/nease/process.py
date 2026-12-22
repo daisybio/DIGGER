@@ -11,6 +11,7 @@ import re
 import collections
 import mygene
 from django.conf import settings
+from django.utils.html import escape
 
 
 pd.set_option('display.max_colwidth', 1000)
@@ -55,7 +56,7 @@ def webify_table(df, options=None):
         df[col] = df[col].astype('object')
 
         if col == l_id:
-            df[col] = df[col].apply(lambda x: f'<a href="{prefix}{x}" target="_blank">{x}</a>')
+            df[col] = df[col].apply(lambda x: f'<a href="{prefix}{escape(x)}" target="_blank">{escape(x)}</a>')
 
         else:
             for idx, row in df[[col, l_id]].iterrows():
@@ -64,7 +65,7 @@ def webify_table(df, options=None):
                 links = []
 
                 for dv, lv in zip(display_values, link_values):
-                    links.append(f'<a href="{prefix}{lv.strip()}" target="_blank">{dv}</a>')
+                    links.append(f'<a href="{prefix}{escape(lv.strip())}" target="_blank">{escape(dv)}</a>')
 
                 df.at[idx, col] = ', '.join(links)
 

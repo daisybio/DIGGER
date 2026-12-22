@@ -1,0 +1,4 @@
+Spliced genes,NCBI gene ID,Gene is known to be in the pathway,Edges associated with the pathway (%),p_value,Affected binding (edges),Affected binding (NCBI)
+ATP6V0A1,535,True,7/7 (100.00%),5.975815638326717e-17,"ATP6V0D1, ATP6V0D2, ATP6V1D, ATP6V0A2, ATP6V1B1, ATP6V1E1, ATP6V0E1","9114, 245972, 51382, 23545, 525, 529, 8992"
+CLTA,1211,True,2/3 (66.67%),6.984636531128304e-05,"CLTCL1, CLTC","8218, 1213"
+CLTB,1212,True,2/6 (33.33%),0.00034587834642758723,"CLTCL1, CLTC","8218, 1213"

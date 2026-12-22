@@ -61,3 +61,25 @@ def test_rmats_mouse_tighter_p_value_never_adds_results():
     for name in ("domains", "edges", "elm", "pdb"):
         assert len(tight[name]) <= len(loose[name]), name
     assert len(loose["domains"]) > len(tight["domains"])
+
+
+ENRICHMENT = os.path.join(FILES, "golden", "standard_human_enrichment.csv.gz")
+GENES_COLUMN = "Spliced genes (number of interactions affecting the pathway)"
+
+
+def sorted_enrichment(df):
+    df = df.astype({"Pathway ID": str})
+    df[GENES_COLUMN] = df[GENES_COLUMN].map(lambda genes: ", ".join(sorted(genes.split(", "))))
+    return df.sort_values(["Pathway ID", "Source", "Pathway name", "p_value"]).reset_index(drop=True)
+
+
+@pytest.mark.slow
+@pytest.mark.django_db
+def test_full_enrichment_table_is_unchanged():
+    events, _, _ = no.run_nease(read_input("Standard.tsv"), "human", dict(BASE, db_type="Standard", p_value=0.05))
+    actual = sorted_enrichment(events.enrichment)
+    if os.environ.get("UPDATE_GOLDEN"):
+        actual.to_csv(ENRICHMENT, index=False)
+    expected = sorted_enrichment(pd.read_csv(ENRICHMENT, keep_default_na=False))
+    assert (actual["Nease score"] > 0).any()
+    pd.testing.assert_frame_equal(actual, expected, check_dtype=False, rtol=1e-9, atol=0)

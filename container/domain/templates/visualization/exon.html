@@ -121,7 +121,7 @@
         <h1 class="display-4"> Exon Information {{ name }}</h1>
         <hr>
         <h5 class="lead"><span
-            style="font-weight:bold; display: inline-block; width: 180px"> Exon ID:</span>{{ exon_ID|safe }}  </h5>
+            style="font-weight:bold; display: inline-block; width: 180px"> Exon ID:</span>{{ exon_ID }}  </h5>
         <h5 class="lead"><span
             style="font-weight:bold; display: inline-block; width: 180px"> Gene name:</span>{{ name|safe }} </h5>
 
@@ -893,7 +893,7 @@
                 exon contains residues that lie on that PPI interface.
               </h6>
 
-              <a href="{% get_media_prefix %}table/{{ exon_ID|safe }}.csv"
+              <a href="{% get_media_prefix %}table/{{ exon_ID }}.csv"
                  class="btn btn-secondary px-4 py-2 btn-sm my-3">Download csv</a>
             </div>
             {% endif %}
@@ -935,7 +935,7 @@
                   full
                   table with the specific interacting variants from this link.</h6>
               {% endif %}
-              <a href="{% get_media_prefix %}table/{{ exon_ID|safe }}_interface.csv"
+              <a href="{% get_media_prefix %}table/{{ exon_ID }}_interface.csv"
                  class="btn btn-secondary px-4 py-2 btn-sm">Download csv</a>
             </center>
             <br><br> <br><br>

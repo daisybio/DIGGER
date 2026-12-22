@@ -214,39 +214,39 @@
             {% if custom_name %}
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Analysis name:</h5>
-              <h5>{{ custom_name|safe }}</h5>
+              <h5>{{ custom_name }}</h5>
             </div>
             {% endif %}
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Input file:</h5>
-              <h5>{{ input_name|safe }}</h5>
+              <h5>{{ input_name }}</h5>
             </div>
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Affected protein domains:</h5>
-              <h5>{{ domain_affected|safe }}</h5>
+              <h5>{{ domain_affected }}</h5>
             </div>
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Affected linear motifs:</h5>
-              <h5>{{ lin_motifs|safe }}</h5>
+              <h5>{{ lin_motifs }}</h5>
             </div>
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Affected interacting (with residue evidence):</h5>
-              <h5>{{ residues|safe }}</h5>
+              <h5>{{ residues }}</h5>
             </div>
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Affected Domains/Motifs with known interactions:</h5>
-              <h5>{{ known_interactions|safe }}</h5>
+              <h5>{{ known_interactions }}</h5>
             </div>
 
 
             <div class="d-flex justify-content-between">
               <h5 style="font-weight: bold;">Affected protein interactions/bindings:</h5>
-              <h5>{{ interaction_affected|safe }}</h5>
+              <h5>{{ interaction_affected }}</h5>
             </div>
 
           </div>
@@ -273,7 +273,7 @@
 
             <div class="d-flex justify-content-between">
             <h5 class="lead"><span style="font-weight:bold; display: inline-block">Link for sharing:</span>
-              <small hidden style="display:none;" id="link_text">{{ shareable_link|safe }}</small>
+              <small hidden style="display:none;" id="link_text">{{ shareable_link }}</small>
             </h5>
               <h5 class="lead">
               <button type="button" class="btn btn-secondary" id="copyButton" data-toggle="tooltip"
@@ -319,13 +319,13 @@
                 </div>
                 <div class="col-6">
                   <h5 class="spaced-lines">
-                  {{ organism|safe }} <br>
-                  {{ input_format|safe }} <br>
+                  {{ organism }} <br>
+                  {{ input_format }} <br>
                     </h5>
                 </div>
               </div>
 
-              {% if input_format|safe == "rmats" %}
+              {% if input_format == "rmats" %}
               <div class="row">
                 <div style="padding-left: 15px;">
                   <i>Used the right file? There is a slight difference</i> <br>
@@ -348,13 +348,13 @@
                 </div>
                 <div class="col-6">
                   <h5 class="spaced-lines">
-                  {{ predicted_ddis|safe }} <br>
-                  {{ p_value_cutoff|safe }} <br>
-                  {{ min_delta|safe }} <br>
-                  {{ majiq_confidence|safe }} <br>
-                  {{ only_ddis|safe }} <br>
-                  {{ remove_not_in_frame|safe }} <br>
-                  {{ only_divisible_by_3|safe }} <br>
+                  {{ predicted_ddis }} <br>
+                  {{ p_value_cutoff }} <br>
+                  {{ min_delta }} <br>
+                  {{ majiq_confidence }} <br>
+                  {{ only_ddis }} <br>
+                  {{ remove_not_in_frame }} <br>
+                  {{ only_divisible_by_3 }} <br>
                     </h5>
                 </div>
               </div>
@@ -367,11 +367,11 @@
       <script>
           // Set the time duration to the value saved in the 'current_duration' variable
           if (document.getElementById("time_duration")){
-              document.getElementById("time_duration").value = "{{ current_duration|safe }}";
+              document.getElementById("time_duration").value = "{{ current_duration }}";
           }
           // Set the storage_message to the value saved in the 'time_left' variable
           if (document.getElementById("storage_message")){
-            document.getElementById("storage_message").textContent = `Analysis availability ({{ time_left|safe }} days left):`;
+            document.getElementById("storage_message").textContent = `Analysis availability ({{ time_left }} days left):`;
           }
 
 
@@ -433,7 +433,7 @@
 
           function duration_change() {
               const duration = document.getElementById("time_duration").value;
-              const id = "{{ run_id|safe }}";
+              const id = "{{ run_id }}";
               //
               try {
                   $.get(`nease_analysis/extra_functions?` + $.param({
@@ -470,7 +470,7 @@
           <div class="card-body">
             <p class="lead text-center table-head"><span>NEASE enrichment result</span></p>
             <div class="d-flex justify-content-center align-items-center position-relative" id="summaryImg">
-              <a href="{% get_media_prefix %}images/{{ stats_full|safe }}" download="NEASE_stats"
+              <a href="{% get_media_prefix %}images/{{ stats_full }}" download="NEASE_stats"
                  class="btn btn-secondary px-4 py-2 btn-sm position-absolute"
                  style="top: 10px; right: 10px;" data-toggle="tooltip" data-placement="top"
                  title="Download high-resolution image."
@@ -983,14 +983,14 @@
 
     const runId = "{{ run_id }}";
     // if the "custom_name" variable is not none then use it as the file name
-    const fileName = "{{ custom_name|default:input_name|safe }}";
+    const fileName = "{{ custom_name|default:input_name|escapejs }}";
 
     const nease_databases = [ {% for db in nease_dbs %} "{{ db|safe }}", {% endfor %} ]
 
     //check if runId is in local storage
     if (localStorage.getItem("nease/" + runId) === null) {
         // if it is not in local storage, then set it
-        const userStore = window.initStore({key: runId, expiresInDays: {{ time_left|safe }}, name: fileName})
+        const userStore = window.initStore({key: runId, expiresInDays: {{ time_left }}, name: fileName})
         userStore.set(runId)
     }
 

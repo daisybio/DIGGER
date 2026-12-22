@@ -13,6 +13,8 @@ Scripts live in .claude/skills/verify-repo/scripts/ and are configured in config
 | golden snapshot | `... dpython.sh -m pytest -q domain/test_nease.py -m fast` | Standard.tsv/human NEASE tables unchanged (order-free hash); regenerate only on purpose with `UPDATE_GOLDEN=1` | about 20 s | laptop |
 | handoff + settings | `... dpython.sh -m pytest -q domain/test_handoff.py domain/test_settings_guard.py` | HIPPIE token accepts only fresh, correctly signed, valid input; production settings stay locked down | about 8 s | laptop |
 | pages | `... dpython.sh -m pytest -q domain/test_pages.py` | gene, transcript and network pages render for TP53 | about 10 s | laptop |
+| page content | `... dpython.sh -m pytest -q domain/test_page_snapshots.py` | text, tables, links and graphs of five pages unchanged (order-free); regenerate only on purpose with `UPDATE_GOLDEN=1` | about 15 s | laptop |
+| cleanup | `... dpython.sh -m pytest -q domain/test_auto_clean.py` | `auto_clean.sh` deletes exactly what its dry run lists and stops without the eternal folder | about 1 s | laptop |
 
 Where: set `cluster` for any check that needs a GPU, a licence, a large download or sensitive data. Do not run those locally.
 Fixtures: container/domain/test_files/Standard.tsv (2 KB, about 20 s per NEASE run) and golden/standard_human.json. Pages need container/run/dev.sqlite3 (see references/features/web-views.md).
