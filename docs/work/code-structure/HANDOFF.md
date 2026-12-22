@@ -1,5 +1,5 @@
 # HANDOFF: DIGGER code structure
-Tier M · branch `code-structure`, draft pull request #77 · phases 1 and 2 finished, phase 3 not started · last code commit: 40d4a75 · the commits of phase 2 are not pushed yet
+Tier M · branch `code-structure`, draft pull request #77 · phases 1 and 2 finished, phase 3 not started · the commits of phase 2 are not pushed yet
 
 ## Done
 - Phase 1: snapshots, recordings of the old code, browser check, GitHub workflow (EVIDENCE.md, "Phase 1").
@@ -13,8 +13,6 @@ Tier M · branch `code-structure`, draft pull request #77 · phases 1 and 2 fini
 - The crash of the mouse network analysis is not fixed here; it is issue #78.
 
 ## Open questions
-- May `nease/file_equality_check.py` be deleted? Nothing imports it and its path points to another user's home folder.
-- Should tracebacks of unhandled page errors reach the container log? Today they do not (EVIDENCE.md, "Phase 2", Findings).
 - `test_A14` may not fit graph data grouped by confidence; see PLAN.md, phase 4.
 
 ## Next step (laptop)

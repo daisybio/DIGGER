@@ -79,8 +79,9 @@ Sample of the new log at level INFO:
 ```
 
 ### Findings
-- Only the logger `domain` writes to the container log. With production settings, Django does not write the traceback of an unhandled error to the console; it tries to mail it to the placeholder address in `ADMINS`. This was the same before.
-- `nease/file_equality_check.py` reads `/home/elias/DIGGER/...` and is not imported anywhere. It is not on the list in ADR 0010, so it was only converted to logging.
+- With production settings, Django did not write the traceback of an unhandled error to the console. The user asked for it, so `production.py` now sends Django's errors to the container log. `test_logging.py` raises an error in a page and finds its traceback once; without the setting the test fails.
+- `nease/file_equality_check.py` read `/home/elias/DIGGER/...` and was not imported anywhere. It was deleted with the user's consent.
+- After these two changes the tests of `harness.sh` ran in three containers: 126 passed, no CRAP violation. A7, A9 to A11, A22 and A23 pass.
 - `queries.py` was not yet run against PostgreSQL with data. That is part of A21 in phase 5.
 
 ## Shortcuts

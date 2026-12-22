@@ -14,6 +14,7 @@ The dead code to remove is:
 - the static files `code.js`, `code2.js`, `main.css`, `sigma.min.js`, `sigma.parsers.gexf.min.js` and `sigma.parsers.json.min.js`
 - the folder `domain/database/`
 - commented-out code in `Process/`
+- `nease/file_equality_check.py`, an unused script with the path of another computer (added by the user on 2026-12-22)
 
 ## Alternatives considered
 - Continuous integration last, as NOTES.md suggests – the restructuring itself would then not be tested on GitHub.

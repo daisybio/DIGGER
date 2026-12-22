@@ -87,7 +87,6 @@
  "container/domain/nease/annotated_graph.py::filter_by_pdb": 2.1,
  "container/domain/nease/annotated_graph.py::filter_ppi_graph": 1.0,
  "container/domain/nease/annotated_graph.py::pathway_node_degree": 3.3,
- "container/domain/nease/file_equality_check.py::compute_file_hash": 6.0,
  "container/domain/nease/functions.py::create_digger_link": 2.6,
  "container/domain/nease/functions.py::create_elm_link": 1.2,
  "container/domain/nease/functions.py::exons_to_edges": 1.2,
