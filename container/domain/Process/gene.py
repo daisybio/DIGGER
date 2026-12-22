@@ -13,7 +13,6 @@ from domain.Process.load_data import DomainG_all
 
 def TranscriptsID_to_table(transcripts, organism, entrez='0'):
     if len(transcripts) >= 1:
-        # print('1111111111')
         ID = []
         name = []
         pfams = []
@@ -25,7 +24,6 @@ def TranscriptsID_to_table(transcripts, organism, entrez='0'):
         all_pfams = g2d[entrez]
         pfams_of = pr.transcript_pfams(transcripts, organism)
         info_of = pr.tranIDs_convert(transcripts, organism)
-        # print(transcripts)
         for tr in transcripts:
             if tr in pfams_of:
                 if tr not in info_of: continue

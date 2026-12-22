@@ -19,10 +19,6 @@ if not os.path.exists(table_path_2):
     os.makedirs(table_path_2)
 
 
-# PPI network confirmed by residue evidence
-# PPI_3D=exd.load_obj("Residue")
-
-
 def Protein_view(P_id, organism):
     i = info.get_protein_info(P_id, organism)
     if i == 0: return 0
@@ -115,7 +111,6 @@ def Protein_view(P_id, organism):
         pd_interaction["Lost DDIs"] = '&emsp;' + pd_interaction["Lost DDIs"] + '&emsp;'
 
         pd_interaction = pd_interaction.sort_values(by=['Percentage of lost domain-domain interactions'])
-        # h=reverse('home')+"ID/"+trID+'/InteractionView/'
 
         pd_interaction["Percentage of lost domain-domain interactions"] = pd_interaction[
             "Percentage of lost domain-domain interactions"].astype(int).astype(str)
@@ -290,7 +285,6 @@ def edge_option(edge, entrezID, co_partners):
     # protein to protein
     if len(e1) == 1 and len(e2) == 1:
         edge_color = ''
-        # print(co_partners)
         if e2 == ['573']:
             print(entrezID, co_partners)
         if (e1[0] in co_partners and e1[0] != entrezID) or (

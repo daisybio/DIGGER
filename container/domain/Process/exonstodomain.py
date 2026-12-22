@@ -25,8 +25,6 @@ def load_obj(name):
         return pickle.load(f)
 
 
-# PPI= pd.read_csv( "domain/data/PPI_interface_mapped_to_exon.csv")
-
 # function for visualization  DomainView
 def vis_node_(node, organism, missing=False):
     p_id = '"' + node.split(".")[1] + '"'
@@ -79,7 +77,6 @@ def vis_node_(node, organism, missing=False):
         for confid in confidence:
             # Domain node
             if len(n.split("/")) == 1:
-                # print(n)
                 label_name = pr.Domain_name(n)[0] + ' (' + n + ')'
                 N[confid].append(f'{{id: "{n + ppp}", label: "{label_name}", group: "Domain", physics: true, source: {p_id}, value: "4"}},')
                 continue
@@ -130,9 +127,6 @@ def vis_node(graph, node):
         # visualize node with entres ID
         N.append("{id: \"" + n + "\", label:  \"" + n.split("/")[0] + "-" + n.split("/")[1] + "\"},")
 
-        # OR visulaize with gene names (it takes more time to convert)
-        # N.append("{id: \""+n+"\", label:  \""+pr.entrez_to_name(n.split("/")[0])+"-"+n.split("/")[1]+"\"},")
-
     for e in G.edges(data=True):
         E.append("{from: \"" + e[0] + "\", to: \"" + e[1] + "\"},")
     return N, E, len(G) - 1
@@ -169,8 +163,6 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
     # NUMBER OF INTERACTION IN EVERY EXON INTERFACE
     N = []
     exons_in_interface = []
-    # p1=PPI[ PPI['Transcript stable ID_x']==Ensemble_transID]
-    # p2=PPI[ PPI['Transcript stable ID_y']==Ensemble_transID]
     text_edges = []
     partners = []
 
@@ -227,33 +219,6 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
     print(f"Co partners: {co_partners}")
 
     for exon_ID in exon_IDs:
-        # print(exon_ID)
-        # --- Get tables from database
-
-        '''
-        query = """
-                
-                FROM ppi_data 
-                WHERE "Exon stable ID_x"=:exon_id AND "Transcript stable ID_x"=:ensemble_trans_id
-                """
-        p1 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID,
-                                                                    'ensemble_trans_id': Ensemble_transID})
-
-        query = """
-                SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-                FROM ppi_data 
-                WHERE "Exon stable ID_y"=:exon_id AND "Transcript stable ID_y"=:ensemble_trans_id
-                """
-        p2 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID,
-                                                                    'ensemble_trans_id': Ensemble_transID})
-        '''
-
-        # Compare the new and old dataframes
-        # p1_old=PPI[ (PPI['Exon stable ID_x']==exon_ID)  &  (PPI['Transcript stable ID_x']==Ensemble_transID)].drop(columns=['Exon stable ID_x','Exon stable ID_y']).drop_duplicates()
-        # p2_old=PPI[ (PPI['Exon stable ID_y']==exon_ID)  &  (PPI['Transcript stable ID_y']==Ensemble_transID)].drop(columns=['Exon stable ID_y','Exon stable ID_x']).drop_duplicates()
-        # assert (np.array_equal(p1.values, p1_old.values))
-        # assert (np.array_equal(p2.values, p2_old.values))
-
         p1 = tr_1[tr_1['Exon stable ID_x'] == exon_ID].drop(
             columns=['Exon stable ID_x', 'Exon stable ID_y']).drop_duplicates()
         p2 = tr_2[tr_2['Exon stable ID_y'] == exon_ID].drop(
@@ -304,13 +269,10 @@ def input_transcript(Ensemble_transID, organism):
     h = reverse('home') + "graph/"
     h2 = 'target="'
     h3 = '_blank"'
-    # df_filter =domains['Interactions mediated by the domain']!=0
 
     domains["Link to other databases"] = ' <a href="https://www.ebi.ac.uk/interpro/entry/pfam/' + domains[
         'Pfam ID'] + '  "target="_blank">Pfam  </a>   &nbsp;&nbsp;&nbsp; <a href="https://3did.irbbarcelona.org/dispatch.php?type=domain&value=' + \
                                          domains['Pfam ID'] + '"target="_blank">3did  </a>      </h5 class> '
-
-    # domains.at[df_filter,"Visualization of the domain interactions"]='<a target="'+'_blank"href="'+h+entrezID+"."+domains['Pfam ID']+'">'+gene_name+'-'+domains['Pfam ID']+'</a>'
 
     pd.set_option('display.max_colwidth', 1000)
 
@@ -319,7 +281,6 @@ def input_transcript(Ensemble_transID, organism):
                                                                    Ensemble_transID, organism)
     exon_info.loc[:, 'Number of interaction interface mapped to the exon'] = n
 
-    # print(exons_in_interface)
     droped1 = exon_info.merge(domains, how='left', left_on='Exon stable ID', right_on='Exon stable ID')
     droped1 = droped1.rename(columns={"Pfam ID": "Corresponding domain ID", "Exon stable ID": "Exon  ID",
                                       "Exon rank in transcript_x": 'Exon rank in transcript'})
@@ -358,8 +319,6 @@ def input_transcript(Ensemble_transID, organism):
 
     droped2["Interactions mediated by the domain"] = droped2["Interactions mediated by the domain"].astype(int).astype(
         str)
-
-    # s=[pr.Domain_name(x) for x  in droped1["Corresponding domain ID"].unique()]
 
     droped2["Symbol"], droped2["Summary"] = zip(*droped2['Pfam ID'].map(pr.Domain_name))
 

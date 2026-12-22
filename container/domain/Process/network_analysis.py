@@ -53,7 +53,6 @@ def Construct_network(proteins_id, missing, job_ID, organism):
     home = reverse('home')
     # Get the subgraph:
     H = PPI.subgraph(proteins_id)
-    # print('interactions:',H)
     if len(H.edges()) == 0: return 0
     for e in H.edges():
         if e[0] not in N: N.append(e[0])
@@ -240,7 +239,6 @@ def Construct_network(proteins_id, missing, job_ID, organism):
 
     weighted_G = nx.from_pandas_edgelist(edges, edge_attr=True)
 
-    # print(weighted_G.edges())
     nx.write_graphml(weighted_G, f'{jobs_networks_path}/{job_ID}.graphml')
 
     return nodes, E, pd_interaction, pd_html
@@ -266,11 +264,9 @@ def analysis_input_isoforms(Inputs, organism):
         proteins_id = []
 
         for tr in filtered:
-            # print(tr)
             gene = tr_to_gene(tr, organism)
             domains = tr_to_domain(tr, organism)
             if len(domains) == 0:
-                # print(tr,domains)
                 gene_domains[gene] = []
 
             if len(domains) > 0:
@@ -323,11 +319,9 @@ def analysis_input_genes(Inputs, organism):
             # check if gene is coding:
             if f in gene_to_entrez_all[organism]:
 
-                # print(f)
                 # check PPI status:
 
                 entrez_id = str(int(ensembl_to_entrez(f, organism)))
-                # print(entrez_id)
                 if PPI.has_node(entrez_id):
                     protein_id.append(entrez_id)
                     missing[f] = []
@@ -375,9 +369,7 @@ def filter_proteins_list(List, organism):
         ftr = ftr.split(".")[0]
         ftr = ftr.split("'\'")[0]
         ftr = ftr.split("+")[0]
-        # print(ftr)
         # make sure Correct ID
-        # ftr=ftr[0:18]
         if ftr[0:3] == 'ENS':
 
             # Check if protein coding

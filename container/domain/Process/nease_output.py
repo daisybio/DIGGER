@@ -183,10 +183,6 @@ def get_nease_events(run_id):
     return events, info_tables
 
 
-def nease_domains(events):
-    return events.get_domains()
-
-
 # this function got cut from the final version
 def nease_classic_enrich(events, databases, run_id):
     events, _ = events
@@ -255,10 +251,6 @@ def pathway_info(events, pathway, run_id):
     except ValueError as e:
         traceback.print_exc()
         pathway_info_table = {'errorMsg': str(e)}
-        # pathway_info_table = pd.DataFrame(
-        #     columns=["Spliced genes", "NCBI gene ID", "Gene is known to be in the pathway",
-        #              "Percentage of edges associated to the pathway", "p_value", "Affected binding (edges)",
-        #              "Affected binding (NCBI)"])
     return pathway_info_table
 
 
@@ -266,9 +258,6 @@ def visualise_path(events, pathway, k):
     events, _ = events
     try:
         pathway_visualisation = events.Vis_path(pathway, k=k)
-    # except ValueError as e:
-    #     print(e)
-    #     pathway_visualisation = {'error_msg': 'Something went wrong while visualising the pathway'}
     except Exception as e:
         traceback.print_exc()
         # add only the message of the error, not the error itself

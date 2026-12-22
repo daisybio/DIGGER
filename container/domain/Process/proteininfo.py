@@ -35,17 +35,6 @@ def get_protein_info(ID, organism):
             entrezID, gene_description, exons, droped1, droped2, trID, images_path, co_partners, co_partner_edges)
 
 
-def get_protein_info2(ID):
-    #Get data about the input transcript or the protein
-    info, trID = ID_mapper(ID)
-    if info == 0: return 0
-    (domains, unique, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,
-     entrezID, gene_description, exons, droped1, droped2, exons_in_interface, co_partners) = info
-
-    return (domains, unique, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,
-            entrezID, gene_description, exons, droped1, droped2, trID, co_partners)
-
-
 def ID_mapper(ID, organism):
     # The use input ID of a transcript or protein:
     #if the ID is a transcript ID:
