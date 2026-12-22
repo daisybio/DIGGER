@@ -68,7 +68,7 @@ Three commits: "Remove unused code, templates and static files", "Send the messa
 | A19 | `test_nease_runs.py` | 8 passed |
 | A1, A2 | `test_page_snapshots.py`, `test_nease.py`, `test_structure_snapshots.py`; `git diff 941c095` on the old golden files | Pass after every commit; the diff is empty |
 | A20, item 6 | `harness.sh` | Exit code 0, 122 passed in 368 s, 281 functions checked without a CRAP violation |
-| A20, items 5 and 1 | The tests of `harness.sh` in two or three containers at once, then `crap.py` on the combined coverage and `manage.py check` | 125 passed each time, no CRAP violation. `harness.sh` itself was not run for these two items. After the last change to `nease/load.py` all tests ran again, but not the complexity check |
+| A20, items 5 and 1 | The tests of `harness.sh` in two or three containers at once, then `crap.py` on the combined coverage and `manage.py check` | 125 passed each time, no CRAP violation. On the final code of phase 2, `harness.sh` itself: exit code 0, 125 passed in 256 s, 300 functions checked without a CRAP violation. It was not run separately for item 5 |
 
 Sample of the new log at level INFO:
 ```
