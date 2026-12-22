@@ -1,16 +1,19 @@
 """Run app checks from the repository root in a disposable image (bash).
 
-docker run --rm --network none -v "$PWD/container:/src:ro" \
+docker run --rm -v "$PWD/container:/src:ro" \
   -v "$PWD/tests/acceptance:/acceptance:ro" -e PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint sh digger-verify -ec '
     cp -rs /src/. /code/
     mv run original-run
-    mkdir -p run/media/images run/media/jobs run/media/tables run/media/networks
+    mkdir -p run/media/images run/jobs run/media/jobs/tables run/media/jobs/networks run/media/nease_tables
+    mv nease_events original-events
+    for folder in zero_days seven_days thirtyone_days onehundredeightysix_days eternal; do mkdir -p nease_events/$folder; done
     cp /src/run/dev.sqlite3 run/
     cp /acceptance/test_audit_improvements.py .
     python -m pytest -p no:cacheprovider -q test_audit_improvements.py --ds=DomainExplorer.settings.development
   '
 
+A1 needs outbound access to Enrichr for the Standard.tsv example.
 For cleanup only, mount docker/web/auto_clean.sh at /repo/docker/web/auto_clean.sh
 read-only in a dedicated disposable image with --tmpfs /code. For stack checks set DIGGER_REPO
 and DIGGER_NGINX to the test checkout and its local nginx URL.
@@ -65,12 +68,31 @@ def expired(client, url):
 
 
 @pytest.mark.django_db
-def test_A1(client):
+@pytest.mark.parametrize("page", ["exon", "result", "reopened"])
+def test_A1(client, page):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
     probe = "<svg onload=alert(42)>"
-    response = submit(client, [*IDS, probe])
+    if page == "exon":
+        response = client.get(f"/ID/exon/human/{probe}/")
+        probes = [probe]
+    else:
+        file_probe = "<svg onload=alert(43)>"
+        probes = [probe, file_probe]
+        data = Path("domain/test_files/Standard.tsv").read_bytes()
+        events = Path("/code/nease_events")
+        before = set(events.glob("*/*.pkl"))
+        response = client.post("/nease_analysis", {
+            "organism": "human", "inputType": "Standard", "analysis_name": probe,
+            "splicing-events-file": SimpleUploadedFile(file_probe + ".tsv", data),
+        }, follow=True)
+        if page == "reopened":
+            saved, = set(events.glob("*/*.pkl")) - before
+            response = client.get("/nease_analysis", {"runId": saved.stem})
     assert response.status_code == 200
-    assert probe.encode() not in response.content
-    assert escape(probe).encode() in response.content, "Missing escaped error probe"
+    raw = [value for value in probes if value.encode() in response.content]
+    missing = [value for value in probes if escape(value).encode() not in response.content]
+    assert not raw and not missing, f"Live markup {raw}, missing escaped text {missing}"
 
 
 @pytest.mark.django_db
@@ -132,10 +154,25 @@ for species in ('human', 'mouse'):
 def test_A10(client):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
-    with CaptureQueriesContext(connection) as queries:
-        response = client.get(f"/ID/human/{TP53}")
+    from django.conf import settings
+    from sqlalchemy import event
+
+    sqlalchemy_count = 0
+
+    def count_query(*args):
+        nonlocal sqlalchemy_count
+        sqlalchemy_count += 1
+
+    engine = settings.DATABASE_ENGINE
+    event.listen(engine, "before_cursor_execute", count_query)
+    try:
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(f"/ID/human/{TP53}")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_query)
     assert response.status_code == 200 and TP53.encode() in response.content
-    assert len(queries) <= 30, f"TP53 used {len(queries)} queries"
+    total = len(queries) + sqlalchemy_count
+    assert total <= 30, f"TP53 used {total} queries ({len(queries)} Django, {sqlalchemy_count} SQLAlchemy)"
 
 
 def nginx(path, **kwargs):
@@ -172,12 +209,11 @@ def test_A16():
 def test_A17():
     if not os.getenv("DIGGER_NGINX"):
         pytest.skip("Requires nginx and seeded legacy media")
-    for folder in ("jobs", "tables", "networks"):
-        directory = Path("run/media") / folder
-        files = [p for p in directory.glob("*") if re.match(r"^\d+\.", p.name)]
-        assert files, f"Seed legacy numeric files in {directory} shared with nginx"
+    for suffix in ("jobs/*.txt", "jobs/tables/*.csv", "jobs/networks/*.sif", "jobs/networks/*.graphml"):
+        files = [p for p in Path("/code/run/media").glob(suffix) if p.is_file() and p.stem.isdigit()]
+        assert files, f"Seed numeric {suffix} files shared with nginx"
         for path in files:
-            with nginx("/" + path.relative_to("run").as_posix()) as response:
+            with nginx("/" + path.relative_to("/code/run").as_posix()) as response:
                 assert response.status == 404, path
 
 
@@ -216,7 +252,7 @@ def cleanup_root(tmp_path):
         shutil.move(path, tmp_path / path.name)
 
 
-def cleanup_tree(tmp_path, eternal=True):
+def cleanup_tree(tmp_path):
     if not Path("/.dockerenv").exists() or not ROOT.exists():
         pytest.skip("Cleanup requires disposable digger-verify with /repo mounted read-only")
     script = tmp_path / "auto_clean.sh"
@@ -238,15 +274,15 @@ def cleanup_tree(tmp_path, eternal=True):
             seed(f"nease_events/{folder}/young-{days}.pkl", days - 1, True)
     for age in (30, 32):
         key = uuid4()
-        seed(f"jobs/{key}.json", age, age < 31)
-        seed(f"media/tables/{key}.csv", age, age < 31)
-    seed("media/old.csv", 188, False)
-    seed("media/new.csv", 185, True)
-    if eternal:
+        seed(f"run/jobs/{key}.json", age, age < 31)
+        for download in (f"tables/{key}.csv", f"networks/{key}.sif", f"networks/{key}.graphml"):
+            seed(f"run/media/jobs/{download}", age, age < 31)
+    for age in (185, 188, 400):
         key = uuid4()
-        seed(f"nease_events/eternal/{key}.pkl", 400, True)
-        seed(f"media/{key}.csv", 400, True)
-        seed(f"media/plots/{key}/nested/plot.png", 400, True)
+        if age == 400:
+            seed(f"nease_events/eternal/{key}.pkl", age, True)
+        for media in (f"nease_tables/{key}_edges.csv", f"images/{key}.jpg", f"images/nested/{key}_plot.jpg"):
+            seed(f"run/media/{media}", age, age != 188)
     return keep
 
 
@@ -281,17 +317,32 @@ def test_A5(cleanup_root):
 
 
 def test_A18(cleanup_root):
-    cleanup_tree(cleanup_root, eternal=False)
-    before = files(cleanup_root / "media")
+    cleanup_tree(cleanup_root)
+    media = cleanup_root / "run/media"
+    initial = files(media)
+    control = clean(cleanup_root)
+    assert control.returncode == 0, control.stderr
+    removed = initial - files(media)
+    assert removed, "Control must delete expired media"
+    for path in removed:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+        stamp = time.time() - 188 * 86400
+        os.utime(path, (stamp, stamp))
+    (cleanup_root / "nease_events/eternal").rename(cleanup_root / "held-out")
+    assert files(media) == initial
     result = clean(cleanup_root)
     assert result.returncode != 0, "Missing eternal directory must abort cleanup"
-    assert files(cleanup_root / "media") == before
+    assert files(media) == initial
 
 
 def test_A6():
+    dockerfile = ROOT / "docker/nginx/Dockerfile"
+    if dockerfile.exists() or os.getenv("DIGGER_NGINX"):
+        assert re.search(r"(?mi)^FROM\s+nginx:1\.30\.9(?:\s|$)", dockerfile.read_text())
     if not os.getenv("DIGGER_NGINX"):
         pytest.skip("Requires a running local Compose test stack")
-    compose = ["docker", "compose"]
+    compose = ["docker-compose"]
     services = json.loads(subprocess.check_output(
         [*compose, "config", "--format", "json"], cwd=ROOT
     ))["services"]
@@ -300,14 +351,13 @@ def test_A6():
     )]
     assert [(p.get("host_ip"), str(p["published"])) for p in pg["ports"]
             if p["target"] == 5432] == [("127.0.0.1", "5461")]
-    assert services["nginx"]["image"] == "nginx:1.30.9"
     config = subprocess.check_output(
         [*compose, "exec", "-T", "nginx", "nginx", "-T"], cwd=ROOT, text=True
     )
     assert re.search(r"(?m)^\s*client_max_body_size\s+105m;", config)
     header = b'--audit\r\nContent-Disposition: form-data; name="file"; filename="test.tsv"\r\n\r\n'
     end = b"\r\n--audit--\r\n"
-    for size in (100_000_000, 110_000_000 - len(header) - len(end)):
+    for size in (100_000_000, 120_000_000 - len(header) - len(end)):
         body = header + bytes(size) + end
         with nginx("/network_analysis/", data=body, headers={
             "Content-Type": "multipart/form-data; boundary=audit"
@@ -315,7 +365,7 @@ def test_A6():
             if size == 100_000_000:
                 assert response.status < 500 and response.status != 413
             else:
-                assert response.status == 413, "110,000,000 bytes is below nginx 105m"
+                assert response.status == 413
 
 
 def test_A9():
