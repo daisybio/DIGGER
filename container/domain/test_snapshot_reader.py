@@ -54,26 +54,39 @@ class PageReader(HTMLParser):
         attrs = dict(attrs)
         if tag in ("script", "style"):
             self.hidden, self.script = tag, ""
-        elif tag == "table":
+        elif tag in ("table", "tr", "td", "th"):
+            self.start_table_part(tag, attrs)
+        elif self.cell is not None:
+            self.links += [attrs[key] for key in ("href", "onclick", "src") if attrs.get(key)]
+        elif not self.start_partner(tag, attrs) and tag != "link":
+            self.add_element(tag, attrs)
+
+    def start_table_part(self, tag, attrs):
+        if tag == "table":
             self.tables.append({"id": attrs.get("id") or "", "rows": []})
         elif tag == "tr":
             self.row = []
-        elif tag in ("td", "th") and self.row is not None:
+        elif self.row is not None:
             self.cell, self.links = "", []
-        elif self.cell is not None:
-            self.links += [attrs[key] for key in ("href", "onclick", "src") if attrs.get(key)]
-        elif attrs.get("name") == "InteractionChecks":
+
+    def start_partner(self, tag, attrs):
+        """The partners of the InteractionView are listed in set order, so they are kept apart from the text."""
+        if attrs.get("name") == "InteractionChecks":
             self.partners.append([self.text[-1], attrs["value"]])
         elif tag == "label" and self.partners and attrs["for"].removesuffix("Radio") == self.partners[-1][1]:
             self.target = self.partners[-1]
         elif attrs.get("id") == "selectedInteractionView":
             self.target = self.selected
-        elif tag != "link":
-            if attrs.get("name") == "csrfmiddlewaretoken":
-                attrs["value"] = "<csrf>"
-            kept = [f"{key}={squeeze(attrs[key] or '')}" for key in ATTRIBUTES if key in attrs]
-            if kept:
-                self.elements.append(" ".join([tag, *kept]))
+        else:
+            return False
+        return True
+
+    def add_element(self, tag, attrs):
+        if attrs.get("name") == "csrfmiddlewaretoken":
+            attrs["value"] = "<csrf>"
+        kept = [f"{key}={squeeze(attrs[key] or '')}" for key in ATTRIBUTES if key in attrs]
+        if kept:
+            self.elements.append(" ".join([tag, *kept]))
 
     def handle_endtag(self, tag):
         self.target = None
