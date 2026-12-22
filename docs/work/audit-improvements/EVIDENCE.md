@@ -114,6 +114,35 @@ The other acceptance tests that need no nginx passed again (11 passed, plus 3 fo
 - 102 human pathways and 1 mouse pathway share a name with another one. The enrichment table shows the ID, source and result of the first one for all of them.
 - Runs with the input type `Spycone` always fail, because `process_spycone` returns variables that it never sets.
 
+### Final phase check, range c39f0d5..aa8fee3
+Blind verifier (Haiku). It confirmed its extra comparison of old and new NEASE tables for human DDI-only and mouse rMATS input. Overall verdict: BLOCKED, because of A9 and A22; no criterion failed.
+
+| Criterion | Verdict | Remark |
+|---|---|---|
+| A1 to A3, A5 to A8, A10 to A18, A20, A21 | PASS | From `harness.sh`, targeted test runs and an nginx 1.30.9 container with a stub upstream |
+| A4 | PASS (gap) | No nested eternal file was tested. Fixed in 2baf6a7 |
+| A9 | BLOCKED | The value before the change is extrapolated, not measured. The verifier measured 2,702 MB while the laptop was swapping; PSS leaves out swapped memory, so the 3,442 MB above is the value to use |
+| A19 | PASS (partial) | The verifier did not inspect the download files; the acceptance test does, and it passes |
+| A22 | BLOCKED | The verifier did not run the test with gunicorn and PostgreSQL. It was repeated afterwards and passes, see below |
+
+Codex adversarial review (`codex-adversarial.md`):
+
+| # | Finding | Decision | Reason |
+|---|---|---|---|
+| 2 | Cleanup protects nothing if the eternal folder is a symlink or a file | act on, fixed | Reproduced; it would have deleted files of eternal runs. Commit 2baf6a7 |
+| 5 | The overlap test does not force an overlap | act on, fixed | A new test evicts the cache while two runs are certainly active. Commit 2baf6a7 |
+| 3 | The page snapshots sort words across a whole table row, so swapped columns or a lost minus sign are not noticed | open, user decides | The fix changes the comparison and needs a new baseline recorded from commit c39f0d5 |
+| 1 | Downloads of an expired job stay reachable by their UUID link, up to about 63 days in total | consider | Partly listed under "Shortcuts" |
+| 6 | `find -mtime +31` deletes after 32 full days | consider | One day of difference |
+| 4 | The memory baseline is extrapolated | dismiss | Five old workers do not fit on the laptop; one and two workers were measured |
+
+A22 after phase 3: gunicorn with three workers and production settings, PostgreSQL 16 with a fresh import. 32 of 32 page requests returned 200, spread over all three workers. Two NEASE runs, with and without predicted interactions, returned 200, could be reopened and gave the pathway table. They ran one after the other: with three simultaneous runs a worker was killed at the 4 GB limit of the test container.
+
+`harness.sh --mutation --base c39f0d5` on 2baf6a7: exit code 0, 92 passed, no CRAP violation. Mutation score 0.64 (1,133 killed, 636 survived, 70 without a covering test); the target of 0.70 is informational. The time limit of 20 minutes covered 1,839 of 5,560 mutants, and only the fast tests take part, so most of the slow NEASE tests do not count. Most survivors are in views and page functions from before this task, such as `views.exon` and `exonstodomain.input_transcript`.
+
+### Known limits
+- Saving a 1200 dpi plot needs several hundred MB for a moment. Several NEASE runs at the same time therefore need clearly more memory than the 3,442 MB measured at rest. The old code had the same peak.
+
 ## Shortcuts
 - Download files of a network job are rewritten each time the job is opened, and cleanup goes by file age. They can therefore remain on disk for up to 31 days after the last visit, which can be later than the expiry of the job itself.
 - Values that come only from our own database, such as gene names inside graph scripts, are still written without escaping.
