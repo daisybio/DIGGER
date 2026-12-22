@@ -1,5 +1,5 @@
 # HANDOFF: DIGGER audit improvements
-Tier: M · Branch: `audit-improvements` · Phases 1 to 3 finished · Last code commit: 2baf6a7
+Tier: M · Branch: `audit-improvements` · Phases 1 to 3 finished · Last code change: downloads of expired jobs are refused
 
 ## Done so far
 - All three phases are implemented, checked and committed. Results: EVIDENCE.md.
@@ -7,11 +7,10 @@ Tier: M · Branch: `audit-improvements` · Phases 1 to 3 finished · Last code c
 
 ## Decisions
 - ADRs 0005 to 0009. Phase 3 caches filtered views of the shared graph, not copies (ADR 0009).
+- The page snapshot test stays as it is (user, 2026-12-22). Cleanup deletes job files after 32 days.
 - Phase 4 starts only after the user has tested phases 1 to 3 on the server. Its input is `docs/work/code-structure/NOTES.md`.
 
 ## Open questions for the user
-- Should `domain/test_page_snapshots.py` compare table rows cell by cell? It now sorts all words of a row and would miss swapped columns or a lost minus sign. This needs a new `pages.json.gz` recorded from commit c39f0d5.
-- Should downloads of expired jobs become unreachable at once, and should cleanup delete after exactly 31 days instead of 32?
 - NEASE data: the mouse list of non-coding exons is identical to the human one, and pathways that share a name all show the result of the first one. Fixing either changes scientific results.
 - Does the reverse proxy in front of nginx already compress responses?
 

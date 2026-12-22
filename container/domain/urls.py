@@ -33,6 +33,7 @@ urlpatterns = [
     # --- Detailed Result Pages ---
     # Network interaction view
     path('vis_network/job/<str:organism>/<str:job>', views.Multi_proteins, name="network-visualization"),
+    path('vis_network/jobs/<str:organism>/<str:job>.<str:extension>', views.job_download, name="job-download"),
     # Transcript view
     path('ID/<str:organism>/<str:P_id>', views.transcript, name="transcript"),
     # Exon view

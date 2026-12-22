@@ -24,6 +24,8 @@ jobs_networks_path = os.path.join(settings.MEDIA_ROOT, 'jobs', 'networks')
 if not os.path.exists(jobs_networks_path):
     os.makedirs(jobs_networks_path)
 
+JOB_FOLDERS = {'csv': jobs_table_path, 'sif': jobs_networks_path, 'graphml': jobs_networks_path}
+
 
 def Construct_network(proteins_id, missing, job_ID, organism):
     PPI = PPI_all[organism]

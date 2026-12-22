@@ -45,12 +45,9 @@ server {
         alias /data/digger/run/media/;
     }
 
-    # Files of network jobs are private to whoever knows the job's UUID. Files of old numbered jobs are not served.
+    # Django serves the files of network jobs, because it knows whether the job has expired.
     location ${NGINX_PUBLISHED_PATH}/media/jobs/ {
         return 404;
-    }
-    location ~ "^${NGINX_PUBLISHED_PATH}/media/jobs/(?<job_file>(tables/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.csv|networks/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(sif|graphml)))$" {
-        alias /data/digger/run/media/jobs/$job_file;
     }
 
 }

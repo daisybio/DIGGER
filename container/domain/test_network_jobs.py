@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 
 import pytest
@@ -50,3 +51,22 @@ def test_uploaded_counts_become_a_job(client, jobs_path):
     assert response.status_code == 302
     job = response.url.rsplit("/", 1)[1]
     assert json.loads((jobs_path / f"{job}.json").read_text())["input"] == ["ENST00000357654", "ENST00000269305"]
+
+
+@pytest.mark.fast
+def test_downloads_stop_when_the_job_expires(client, jobs_path):
+    genes = "ENSG00000141510\nENSG00000012048"
+    page = client.post("/network_analysis/", {"option1": "1", "organism": "human", "input": genes}, follow=True)
+    job = page.redirect_chain[-1][0].rsplit("/", 1)[1]
+    links = re.findall(r'href="([^"]*/vis_network/jobs/[^"]+)"', page.content.decode())
+    assert {link.rsplit(".", 1)[1] for link in links} == {"csv", "sif", "graphml"}
+    for link in links:
+        response = client.get(link)
+        assert response.status_code == 200 and b"".join(response.streaming_content)
+        assert job in response["Content-Disposition"]
+        assert client.get(link.replace("/human/", "/mouse/")).status_code == 404
+    assert client.get(f"/vis_network/jobs/human/{job}.json").status_code == 404
+    age(jobs_path / f"{job}.json", 31.1)
+    for link in links:
+        response = client.get(link)
+        assert response.status_code == 404 and b"Please run it again" in response.content

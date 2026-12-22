@@ -8,7 +8,7 @@ import pandas as pd
 
 from django.db import connection
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
+from django.http import FileResponse, HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.core import signing
@@ -735,14 +735,29 @@ def network(request):
     })
 
 
+def _job_expired(request):
+    return render(request, 'visualization/no_info.html', {'name': 'your job',
+                                                          'info': 'This job has expired or does not exist. '
+                                                                  'Please run it again.'}, status=404)
+
+
+def job_download(request, organism, job, extension):
+    folder = nt.JOB_FOLDERS.get(extension)
+    if folder is None or network_jobs.load_job(job, organism) is None:
+        return _job_expired(request)
+    try:
+        file = open(os.path.join(folder, f'{job}.{extension}'), 'rb')
+    except FileNotFoundError:
+        return _job_expired(request)
+    return FileResponse(file, as_attachment=True)
+
+
 # network level analysis
 def Multi_proteins(request, organism, job):
     _check_organism(organism)
     inputs = network_jobs.load_job(job, organism)
     if inputs is None:
-        return render(request, 'visualization/no_info.html', {'name': 'your job',
-                                                              'info': 'This job has expired or does not exist. '
-                                                                      'Please run it again.'}, status=404)
+        return _job_expired(request)
 
     if re.match(r'^ENS\w*G', inputs[0]):
         info = nt.analysis_input_genes(inputs, organism)
@@ -777,6 +792,7 @@ def Multi_proteins(request, organism, job):
         'pv_edges': edges,
         "tab": tb_html,
         'ID': job,
+        'organism': organism,
         "genes_number": len(missing),
         "isoforms_num": num_isoforms,
         'interacted_nodes': len(nodes),

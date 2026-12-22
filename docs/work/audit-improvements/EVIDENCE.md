@@ -131,18 +131,20 @@ Codex adversarial review (`codex-adversarial.md`):
 |---|---|---|---|
 | 2 | Cleanup protects nothing if the eternal folder is a symlink or a file | act on, fixed | Reproduced; it would have deleted files of eternal runs. Commit 2baf6a7 |
 | 5 | The overlap test does not force an overlap | act on, fixed | A new test evicts the cache while two runs are certainly active. Commit 2baf6a7 |
-| 3 | The page snapshots sort words across a whole table row, so swapped columns or a lost minus sign are not noticed | open, user decides | The fix changes the comparison and needs a new baseline recorded from commit c39f0d5 |
-| 1 | Downloads of an expired job stay reachable by their UUID link, up to about 63 days in total | consider | Partly listed under "Shortcuts" |
-| 6 | `find -mtime +31` deletes after 32 full days | consider | One day of difference |
+| 3 | The page snapshots sort words across a whole table row, so swapped columns or a lost minus sign are not noticed | not changed | The user decided on 2026-12-22 that it is not needed |
+| 1 | Downloads of an expired job stay reachable by their UUID link, up to about 63 days in total | act on, fixed | The user asked for it. Django now serves the downloads and refuses them once the job has expired |
+| 6 | `find -mtime +31` deletes after 32 full days | not changed | The user wants deletion after 32 days, so that it is certainly later than a month |
 | 4 | The memory baseline is extrapolated | dismiss | Five old workers do not fit on the laptop; one and two workers were measured |
 
 A22 after phase 3: gunicorn with three workers and production settings, PostgreSQL 16 with a fresh import. 32 of 32 page requests returned 200, spread over all three workers. Two NEASE runs, with and without predicted interactions, returned 200, could be reopened and gave the pathway table. They ran one after the other: with three simultaneous runs a worker was killed at the 4 GB limit of the test container.
 
 `harness.sh --mutation --base c39f0d5` on 2baf6a7: exit code 0, 92 passed, no CRAP violation. Mutation score 0.64 (1,133 killed, 636 survived, 70 without a covering test); the target of 0.70 is informational. The time limit of 20 minutes covered 1,839 of 5,560 mutants, and only the fast tests take part, so most of the slow NEASE tests do not count. Most survivors are in views and page functions from before this task, such as `views.exon` and `exonstodomain.input_transcript`.
 
+After the change to the downloads: `harness.sh` exit code 0, 93 passed, no CRAP violation. Acceptance tests: 11 passed, 13 skipped as before. nginx 1.30.9 with the prefix `/digger`: the configuration is valid, `/media/jobs/` returns 404 for UUID and numbered files, and other media return 200.
+
 ### Known limits
 - Saving a 1200 dpi plot needs several hundred MB for a moment. Several NEASE runs at the same time therefore need clearly more memory than the 3,442 MB measured at rest. The old code had the same peak.
 
 ## Shortcuts
-- Download files of a network job are rewritten each time the job is opened, and cleanup goes by file age. They can therefore remain on disk for up to 31 days after the last visit, which can be later than the expiry of the job itself.
+- Download files of a network job are rewritten each time the job is opened, and cleanup goes by file age. They can therefore remain on disk for up to 32 days after the last visit, although they can no longer be downloaded once the job has expired.
 - Values that come only from our own database, such as gene names inside graph scripts, are still written without escaping.

@@ -21,7 +21,7 @@ DIGGER no longer exposes or mixes user data, uses far less memory, serves its pa
 
 - Paths inside the web container, where the project root is `/code`:
   - `run/jobs/<uuid>.json`: job inputs, not served by nginx.
-  - `run/media/jobs/tables/<uuid>.csv` and `run/media/jobs/networks/<uuid>.{sif,graphml}`: job downloads.
+  - `run/media/jobs/tables/<uuid>.csv` and `run/media/jobs/networks/<uuid>.{sif,graphml}`: job downloads, served by Django at `/vis_network/jobs/<organism>/<uuid>.<csv|sif|graphml>` until the job expires.
   - `run/media/nease_tables/<run_id>_*.csv` and `run/media/images/<run_id>*.jpg`: files of a NEASE run.
   - `nease_events/{zero_days,seven_days,thirtyone_days,onehundredeightysix_days,eternal}/<run_id>.pkl`: saved NEASE runs.
 - A NEASE run is a POST to `/nease_analysis` with the file `splicing-events-file` and the fields `organism`, `inputType` (for example `Standard`) and `analysis_name`. The result page shows the analysis name and file name, and `/nease_analysis?runId=<run_id>` shows them again. Unknown exon IDs are shown on the page `/ID/exon/<organism>/<exon_id>/`. The network form does not repeat rejected input.
