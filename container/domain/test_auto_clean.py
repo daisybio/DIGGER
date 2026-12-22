@@ -73,3 +73,29 @@ def test_unknown_option_deletes_nothing(root):
     old = add(root, "run/media/images/a.jpg", 400)
     assert clean(root, "--dryrun").returncode == 2
     assert old.exists()
+
+
+@pytest.mark.parametrize("folder", ["nested", "linked"])
+def test_eternal_runs_in_nested_and_linked_folders_are_protected(root, folder):
+    eternal = root / "nease_events/eternal"
+    if folder == "linked":
+        eternal.rmdir()
+        (root / "disk").mkdir()
+        eternal.symlink_to(root / "disk")
+    add(root, f"nease_events/eternal/{'sub/' if folder == 'nested' else ''}{RUN}.pkl", 400)
+    keep, old = add(root, f"run/media/images/{RUN}.jpg", 400), add(root, "run/media/images/a.jpg", 400)
+    assert clean(root).returncode == 0
+    assert keep.exists() and not old.exists()
+
+
+@pytest.mark.parametrize("problem", ["file", "dangling link"])
+def test_nothing_is_deleted_if_the_eternal_folder_was_replaced(root, problem):
+    eternal, old = root / "nease_events/eternal", add(root, "run/media/images/a.jpg", 400)
+    eternal.rmdir()
+    if problem == "file":
+        eternal.write_text("x")
+    else:
+        eternal.symlink_to(root / "nowhere")
+    result = clean(root)
+    assert result.returncode == 1 and "nothing was deleted" in result.stderr
+    assert old.exists()

@@ -16,7 +16,8 @@ EVENTS="$ROOT/nease_events"
 MEDIA="$ROOT/run/media"
 
 # Without the list of eternal runs, their tables and plots would look like any other old file.
-if ! eternal_runs=$(find "$EVENTS/eternal" -type f -name '*.pkl' -printf '%f\n'); then
+# The slash makes find follow a symlink and fail on a file; otherwise it would report an empty folder.
+if ! eternal_runs=$(find "$EVENTS/eternal/" -type f -name '*.pkl' -printf '%f\n'); then
     echo "Cannot read $EVENTS/eternal, nothing was deleted." >&2
     exit 1
 fi

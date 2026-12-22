@@ -6,12 +6,13 @@ import pickle
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
-from .nease import nease
+from .nease import functions, nease
 from .Process import nease_output as no
 from .Process.load_data import DomainG_all
 from .test_nease import FILES, read_input
@@ -104,6 +105,25 @@ def test_overlapping_runs_match_isolated_runs_after_eviction(isolated):
     assert_same(tables(start(*evicted)), isolated[evicted][0])
     assert nease.join_graph.cache_info().misses == misses + 1
     assert shared_graph_content() == shared
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("organism", INPUTS)
+def test_eviction_while_two_runs_are_active_changes_nothing(isolated, monkeypatch, organism):
+    both_running = Barrier(2, timeout=120)
+    structural_degrees = functions.structural_degrees
+
+    def evict_while_both_run(*args):
+        both_running.wait()
+        nease.join_graph.cache_clear()
+        return structural_degrees(*args)
+
+    monkeypatch.setattr(functions, "structural_degrees", evict_while_both_run)
+    settings = [setting for setting in SETTINGS if setting[0] == organism]
+    with ThreadPoolExecutor(2) as pool:
+        for pair in (settings[0], settings[3]), (settings[1], settings[2]):
+            for setting, actual in zip(pair, pool.map(lambda setting: tables(start(*setting)), pair)):
+                assert_same(actual, isolated[setting][0])
 
 
 @pytest.mark.fast
