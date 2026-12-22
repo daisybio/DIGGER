@@ -6,6 +6,7 @@ services:
     build: ./docker/web
     environment:
       - DJANGO_SETTINGS_MODULE=DomainExplorer.settings.production
+      - SCRIPT_NAME=${NGINX_PUBLISHED_PATH}
     env_file:
       - .env
     volumes:
