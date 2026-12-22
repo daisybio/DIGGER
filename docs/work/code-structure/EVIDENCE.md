@@ -30,6 +30,7 @@ No application code changed. `container/conftest.py` gained a fixture that trans
 | A16 | `browser_check.py record` with the old code, then `compare` with the current code | No difference in 10 pages. A deliberately wrong endpoint for edges of high confidence was reported on the mouse transcript and exon pages |
 | A4, A5 | Pull request #77, runs 51167143491 and 51167530920 | The first run downloaded and cached the archives; all 122 tests passed, but the complexity check rejected `snapshot_reader.py`. After the fix in db5da41 the second run restored the archives from the cache and is green |
 | A20 | `harness.sh` on db5da41 | Exit code 0, 122 passed in 309.81 s, 295 functions checked without a CRAP violation |
+| A2, A4, A5 | `test_code_structure.py` | `test_A4` and `test_A5` pass. `test_A2` fails: it counts `snapshot_reader.py`, a test helper added in the same commit as the golden files, as application code. `git diff 941c095` shows no change to application code |
 
 ### Baseline of the old code
 Recorded in `baseline/baseline.json` by `baseline/record.py`, and in `baseline/browser.json.gz` by `baseline/browser_check.py`.
