@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 
@@ -11,6 +12,8 @@ import pandas as pd
 import numpy as np
 import networkx as nx
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 
 # --- Create folder
@@ -248,7 +251,6 @@ def analysis_input_isoforms(Inputs, organism):
     g2d = g2d_all[organism]
 
     filtered = filter_proteins_list(Inputs, organism)
-    print('filtered inputs')
 
     n = len(filtered)
     # Inputs are so many
@@ -256,7 +258,6 @@ def analysis_input_isoforms(Inputs, organism):
         return False
 
     else:
-        print('inputs are less than 2000')
         gene_domains = {}
         # all genes and missing domains
         missing = {}
@@ -325,7 +326,7 @@ def analysis_input_genes(Inputs, organism):
                 if PPI.has_node(entrez_id):
                     protein_id.append(entrez_id)
                     missing[f] = []
-    print(len(protein_id))
+    logger.debug("%s of the submitted genes have interactions", len(protein_id))
     if len(protein_id) > 2000 or len(protein_id) < 1:
         return False
     else:

@@ -1,7 +1,7 @@
 import gc
 import json
+import logging
 import pickle
-import traceback
 from io import StringIO
 
 import numpy as np
@@ -16,6 +16,8 @@ from domain.nease.process import webify_table
 from domain.nease.functions import all_pathway_network
 from django.conf import settings
 import uuid
+
+logger = logging.getLogger(__name__)
 
 images_path = os.path.join(settings.MEDIA_ROOT, 'images/')
 data_path = os.path.join(settings.MEDIA_ROOT, 'nease_tables/')
@@ -134,7 +136,7 @@ def file_needs_cleaning(file_obj):
     for line in file_obj:
         if line.endswith(b'\t\n') or line.endswith(b'\t \n'):
             file_obj.seek(0)
-            print(f"File {file_obj.name} needs cleaning.")
+            logger.debug("File %s needs cleaning.", file_obj.name)
             return True
     # Reset the file pointer to the beginning
     file_obj.seek(0)
@@ -159,7 +161,7 @@ def get_nease_events(run_id):
         file_path = default_path
     else:
         file_path = days_to_folder[str(days)]
-    print(f"Loading events from {file_path + run_id + '.pkl'}")
+    logger.debug("Loading events from %s", file_path + run_id + '.pkl')
     events = nease.load(file_path + run_id + '.pkl')
     info_tables = {}
     try:
@@ -177,9 +179,8 @@ def get_nease_events(run_id):
             pdb = pd.DataFrame(columns=["Gene name", "Gene stable ID", "Co-resolved interactions symbol"])
 
         info_tables = {'domains': domains, 'edges': edges, 'elm': elm, 'pdb': pdb}
-    except Exception as e:
-        traceback.print_exc()
-        print(e)
+    except Exception:
+        logger.exception("Could not read the saved NEASE tables")
     return events, info_tables
 
 
@@ -245,11 +246,11 @@ def pathway_info(events, pathway, run_id):
         pathway_info_table = events.path_analysis(pathway)
         if not isinstance(pathway_info_table, pd.DataFrame) or len(pathway_info_table) == 0:
             return pathway_info_table
-        print("Table is:", len(pathway_info_table))
+        logger.debug("Pathway table has %s rows", len(pathway_info_table))
         pathway_info_table.to_csv(f"{data_path}{run_id}_path_{pathway}.csv")
         pathway_info_table = webify_table(pathway_info_table, web_tables_options['pathway'])
     except ValueError as e:
-        traceback.print_exc()
+        logger.exception("Pathway analysis failed")
         pathway_info_table = {'errorMsg': str(e)}
     return pathway_info_table
 
@@ -259,7 +260,7 @@ def visualise_path(events, pathway, k):
     try:
         pathway_visualisation = events.Vis_path(pathway, k=k)
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("Pathway visualisation failed")
         # add only the message of the error, not the error itself
         pathway_visualisation = {'errorMsg': str(e)}
     return pathway_visualisation

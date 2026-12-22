@@ -1,4 +1,5 @@
 import gc
+import logging
 import timeit
 
 from .process import *
@@ -9,6 +10,8 @@ from .annotated_graph import filter_ppi_graph, ppi_interactions, filter_by_ddi, 
 import matplotlib.pyplot as plt
 from matplotlib.patches import ConnectionPatch
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 def create_digger_link(row, organism):
@@ -337,7 +340,7 @@ def edge_enrich(a, b, p, n):
     try:
         return stats.fisher_exact([[a, b], [c, d]], alternative='greater')
     except ValueError:
-        print("Wrong numbers in fisher exact test")
+        logger.warning("Wrong numbers in fisher exact test")
         return np.nan, 1.0
 
 
@@ -366,7 +369,7 @@ def extract_subnetwork(path_genes,
             missing.add(gene)
     # look online once for missing genes
     online_result = Ensemb_to_entrez(missing, organism)
-    print(f"Fetched {len(online_result)} of {len(missing)} missing genes online")
+    logger.info("Fetched %s of %s missing genes online", len(online_result), len(missing))
     for gene in missing:
         if gene in online_result:
             translated.add(str(ensembl_map.get(gene, gene)))
@@ -601,7 +604,7 @@ def all_pathway_network(enrichment_table: pd.DataFrame, pathways: nx.DiGraph, k=
                 G.add_edge(pathway_s, pathway_d, weight=len(overlap))
                 edge_weights.append(len(overlap))
 
-    print(f"Graph has {len(G.nodes)} nodes and {len(G.edges)} edges")
+    logger.debug("Graph has %s nodes and %s edges", len(G.nodes), len(G.edges))
     if len(G.nodes) == 0:
         return None
 

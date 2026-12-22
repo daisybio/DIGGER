@@ -1,3 +1,4 @@
+import logging
 import os
 
 import pandas as pd
@@ -10,6 +11,8 @@ from domain.Process import transcript as tr
 from domain.Process import gene as g
 from sqlalchemy import text, bindparam
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 # --- Get database connection aka 'SQLAlchemie engine'
 engine = settings.DATABASE_ENGINE
@@ -220,7 +223,7 @@ def tr_to_names(list_tr, organism):
 
 
 def exon_table(exon_ID, organism, to_html=True):
-    print("getting exon info")
+    logger.debug("Getting exon info")
     query = """
     SELECT * 
     FROM exons_to_domains_data_""" + organism + """ 

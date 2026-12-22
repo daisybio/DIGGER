@@ -1,3 +1,4 @@
+import logging
 import os
 from collections import defaultdict
 
@@ -11,6 +12,8 @@ from django.urls import reverse
 
 from django.conf import settings
 from django.db import connection
+
+logger = logging.getLogger(__name__)
 
 # --- Create folder
 # Global table path
@@ -37,7 +40,7 @@ def Protein_view(P_id, organism):
         g.add_edges_from([(entrezID, x) for x in co_partners])
 
     else:
-        print('no interactions')
+        logger.debug('No interactions')
         return 1
 
     # search for the protein domains interactions:
@@ -260,7 +263,7 @@ def vis_pv_node_(g, entrezID, protein_with_DDI, tran_name, missing_domain, co_pa
                     N[c].append(f'{{id: "{node}", label: "{label}", group: "{group_node(node, entrezID)}", '
                              f'physics: {physics(node, entrezID)}, source: "{source_node(node, entrezID, protein_with_DDI)}", value: "{value_node(node, entrezID)}"}},')
                 except KeyError:
-                    print('problem with:', node)
+                    logger.debug('No gene name for node %s', node)
 
             else:
                 color = ''
@@ -285,8 +288,6 @@ def edge_option(edge, entrezID, co_partners):
     # protein to protein
     if len(e1) == 1 and len(e2) == 1:
         edge_color = ''
-        if e2 == ['573']:
-            print(entrezID, co_partners)
         if (e1[0] in co_partners and e1[0] != entrezID) or (
                 e2[0] in co_partners and e2[0] != entrezID): edge_color = 'color: Residue,'
 

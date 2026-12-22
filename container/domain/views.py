@@ -1,8 +1,7 @@
+import logging
 import os
 import re
-import time
 import timeit
-import traceback
 
 import pandas as pd
 
@@ -29,6 +28,8 @@ from .Process import process_data as proc_data
 from .Process import nease_output as no
 from .Process.load_data import VALID_ORGANISMS
 from .models import NeaseSavedRun
+
+logger = logging.getLogger(__name__)
 
 
 def _check_organism(organism):
@@ -86,7 +87,7 @@ def receive_token(request):
 
 # Display transcripts of a gene
 def gene(request, gene_ID, organism):
-    print("Currently in gene view")
+    logger.debug("Currently in gene view")
     _check_organism(organism)
     transcript_table, gene_name = g.input_gene(gene_ID, organism)
 
@@ -103,17 +104,17 @@ def gene(request, gene_ID, organism):
 
 # if the user inputs multiple queries, this function will handle them
 def multiple_queries(request, inputs, organism):
-    print("Currently in multiple queries view")
+    logger.debug("Currently in multiple queries view")
     _check_organism(organism)
     # retrieve get data from the form
     input_names = [x.strip() for x in inputs.split(",")]
-    print(input_names)
+    logger.debug("Queries: %s", input_names)
     transcript_table = {}
 
     for query in input_names:
         try:
             if re.match(r'ENS\w*E\d+$', query):
-                print("Checking exon")
+                logger.debug("Checking exon")
                 transcript_table[query] = ex.exon_table(query, organism)
             elif re.match(r'ENS\w*T\d+$', query):
                 transcript_table[query] = tr.transcript_table(query, organism)
@@ -127,8 +128,8 @@ def multiple_queries(request, inputs, organism):
                     row = cursor.fetchone()
                     query_id = row[0] if row else query
                     transcript_table[query] = g.input_gene(query_id, organism)[0]
-        except Exception as e:
-            print(e)
+        except Exception:
+            logger.warning("Could not look up one of the queries", exc_info=True)
             continue
 
     matches = 0
@@ -167,8 +168,7 @@ def multiple_queries(request, inputs, organism):
                     find_co_partners = False
                 id_list.append([tran_name, entrez_id, unique_domains, co_partners])
         except AttributeError:
-            print("Attribute error for: ", query)
-            pass
+            logger.warning("Could not read the domains of one of the queries", exc_info=True)
     # for each id, get the graph data
     combined_nodes = {}
     combined_edges = {}
@@ -179,9 +179,8 @@ def multiple_queries(request, inputs, organism):
         nodes, edges = mq.vis_nodes_many(subgraph_g, id_list, confirmed_proteins, missing_domains)
         combined_nodes = {k: combined_nodes.get(k, []) + v for k, v in nodes.items()}
         combined_edges = {k: combined_edges.get(k, []) + v for k, v in edges.items()}
-    except Exception as e:
-        print(e)
-        pass
+    except Exception:
+        logger.exception("Could not build the graph of the queries")
 
     context = {
         'show_network': len(combined_nodes['original']) > 0,
@@ -197,7 +196,7 @@ def multiple_queries(request, inputs, organism):
 
 # Display information of an exon (Exon-Level Analysis)
 def exon(request, organism, exon_ID):
-    print("Currently in exon view")
+    logger.debug("Currently in exon view")
     _check_organism(organism)
     v = ex.input_exon(exon_ID, organism)
 
@@ -333,7 +332,7 @@ def exon(request, organism, exon_ID):
 
 # Display information of a transcript or a protein (Isoform-Level Analysis)
 def transcript(request, P_id, organism):
-    print("Currently in transcript view")
+    logger.debug("Currently in transcript view")
     _check_organism(organism)
 
     out = tr.Protein_view(P_id, organism)
@@ -515,11 +514,11 @@ def isoform_level(request):
 
         # regex to check if search query starts with ENS and ends with T or P
         if re.match(r'ENS\w*[T,P]\d+$', search_query):
-            print("User input is a protein")
+            logger.debug("User input is a protein")
             return redirect(transcript, P_id=search_query, organism=organism)
 
         elif re.match(r'ENS\w*G\d+$', search_query):
-            print("User input is a gene")
+            logger.debug("User input is a gene")
             return redirect(gene, gene_ID=search_query, organism=organism)
 
         search = request.GET['search'].strip()
@@ -538,7 +537,6 @@ def exon_level(request):
     msg = {"error": "No entries found in our database for your search query."}
     if "search" in request.GET:  # If the form is submitted
         # Input and Exon ID
-        print('-----------------------------------------------------------')
         search_query = request.GET['search']
         organism = request.GET.get('organism', None)
         _check_organism(organism)
@@ -546,7 +544,7 @@ def exon_level(request):
         search_query = search_query.split("+")[0]
         search_query = search_query.split("%")[0]
         search_query = search_query.split(".")[0]
-        print(search_query)
+        logger.debug("Exon search: %s", search_query)
 
         # allow user to input multiple queries separated by commas
         multiple = search_query.split(",")
@@ -561,7 +559,6 @@ def exon_level(request):
         # Check if coordinate are correct
         #  Example   ' ENSG00000266028  206437964 206437042 '
 
-        print('-----------------------------------------------------------')
         search_query = request.GET['search 2']
         organism = request.GET.get('organism', None)
         _check_organism(organism)
@@ -701,19 +698,19 @@ def network(request):
             if "FPKM" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['FPKM'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input matches cufflinks output ')
+                logger.debug('Input matches cufflinks output')
 
             # Kallisto output counts in tpm
             elif "tpm" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['tpm'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input matches kallisto output ')
+                logger.debug('Input matches kallisto output')
 
             # Generic count matrix
             elif "counts" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['counts'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input with counts column ')
+                logger.debug('Input with counts column')
 
             # Could not find the row
             else:
@@ -721,11 +718,11 @@ def network(request):
                 raise RuntimeError
 
             # and let DIGGER do the magic ;)
-            print(f"Starting network analysis with {len(cut_rows)} rows")
+            logger.info("Starting network analysis with %s rows", len(cut_rows))
             return redirect(Multi_proteins, organism=organism, job=network_jobs.save_job(cut_rows, organism))
 
         except RuntimeError:
-            print("Could not parse uploaded file correctly")
+            logger.warning("Could not parse uploaded file correctly")
             error_message = f"The uploaded file \"{request.FILES['gene-count-file']}\" {error_message_suffix}."
             jump_div = 'option2'
 
@@ -773,7 +770,6 @@ def Multi_proteins(request, organism, job):
                                                               'info': 'Too many inputs (max=2000 genes)'})
 
     else:
-        print("info exists")
         genes, missing, num_isoforms = info
 
         Net = nt.Construct_network(genes, missing, job, organism)
@@ -807,7 +803,7 @@ def set_previous_analysis(request, post_request=True):
         run_id = request.POST.get('previousAnalysis')
     else:
         run_id = request.GET.get('runId')
-    print("got previous analysis with run ID:", run_id)
+    logger.debug("Got previous analysis with run ID: %s", run_id)
     try:
         events, info_tables = no.get_nease_events(run_id)
 
@@ -853,9 +849,8 @@ def set_previous_analysis(request, post_request=True):
             return render(request, 'visualization/nease_result_example.html', context)
 
         return render(request, 'visualization/nease_result.html', context)
-    except Exception as e:
-        print(e)
-        traceback.print_exc()
+    except Exception:
+        logger.exception("Could not show the saved NEASE run")
         return render(request, 'setup/nease_setup.html', context)
 
 
@@ -906,8 +901,8 @@ def setup_nease(request):
     divisible_by_3 = request.POST.get('only_divisible_by_3', False)
 
     # Run the NEASE job
-    print(f"{time.asctime(time.localtime(time.time()))} Submitted NEASE job with params: {organism}, {database_type}, "
-          f"{p_value}, {rm_not_in_frame}, {divisible_by_3}, {min_delta}, {majiq_confidence}, {only_ddis}, {confidences}")
+    logger.info("Submitted NEASE job with params: %s, %s, %s, %s, %s, %s, %s, %s, %s", organism, database_type,
+                p_value, rm_not_in_frame, divisible_by_3, min_delta, majiq_confidence, only_ddis, confidences)
     context = {
         'error_msg': None
     }
@@ -920,8 +915,8 @@ def setup_nease(request):
                 table = pd.read_table(input_data['splicing-events-file'])
             else:
                 table = no.read_extra_spaces(input_data['splicing-events-file'])
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.exception("Could not read the uploaded NEASE table")
         table = None
 
     try:
@@ -976,7 +971,7 @@ def setup_nease(request):
         return render(request, 'visualization/nease_result.html', context)
 
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("NEASE run failed")
         # check for the filename and see if there is an indication that the input format is wrong
         possible_true_format = no.match_name_with_format(input_data['splicing-events-file'].name)
         error_out = str(e)
@@ -1008,7 +1003,7 @@ def nease_extra_functions(request):
 
     # get the enrichment table
     try:
-        print("Got function: ", function_name)
+        logger.debug("Got function: %s", function_name)
         table_name = "enrich"
         if function_name == 'classic':
             out_table = no.nease_classic_enrich(no.get_nease_events(run_id), databases, run_id)
@@ -1027,7 +1022,7 @@ def nease_extra_functions(request):
         else:
             return HttpResponse(escape(f"Unknown function: {function_name}"), status=400)
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("Request for a NEASE result failed")
         return HttpResponse(escape(f"Error: {str(e)}"), status=500)
 
     if isinstance(out_table, pd.DataFrame):

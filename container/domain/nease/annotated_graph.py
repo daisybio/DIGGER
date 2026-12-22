@@ -1,9 +1,12 @@
 # This file is responsible for filtering the PPI graph based on DDI, ELM and PDB
+import logging
 import pickle
 import timeit
 
 import networkx as nx
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 # load files
 
 
@@ -65,7 +68,7 @@ def filter_by_pdb(pdb, organism, ppis):
 
 def filter_ppi_graph(ppis, ddi_graph, elm, pdb, Organism):
     # filter ppi_graph
-    print("Filtering PPI graph, current number of edges: ", len(ppis), end=" ")
+    logger.debug("Filtering PPI graph, current number of edges: %s", len(ppis))
     ddi_filtered = filter_by_ddi(ddi_graph, ppis)
     # print("Filtered by ddi: ", len(ddi_filtered))
     # filter ELM_interactions
@@ -75,8 +78,8 @@ def filter_ppi_graph(ppis, ddi_graph, elm, pdb, Organism):
     pdb_filtered = filter_by_pdb(pdb, Organism, ppis)
     # print("Filtered by pdb: ", len(pdb_filtered))
     ppis = ddi_filtered | elm_filtered | pdb_filtered
-    print(f"Number of edges after filtering: {len(ppis)}, (ddi: {len(ddi_filtered)}, elm: {len(elm_filtered)}, "
-          f"pdb: {len(pdb_filtered)})")
+    logger.debug("Number of edges after filtering: %s, (ddi: %s, elm: %s, pdb: %s)",
+                 len(ppis), len(ddi_filtered), len(elm_filtered), len(pdb_filtered))
     return ppis
 
 
@@ -95,4 +98,4 @@ if __name__ == '__main__':
 
     ppis = filter_ppi_graph(ppis, domaing, ELM_interactions, pdb, Organism)
 
-    print("Number of edges after filtering: ", len(ppis))
+    logger.debug("Number of edges after filtering: %s", len(ppis))

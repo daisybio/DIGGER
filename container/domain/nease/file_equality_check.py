@@ -1,6 +1,10 @@
 import pickle
 import hashlib
+import logging
 import os
+
+logging.basicConfig(level=logging.INFO, format='%(message)s')
+logger = logging.getLogger(__name__)
 
 nease_folder = '/home/elias/DIGGER/container/nease_events/'
 files = os.listdir(nease_folder)
@@ -25,11 +29,11 @@ for filename in os.listdir(nease_folder):
     if os.path.isfile(file_path):
         existing_file_hash = compute_file_hash(file_path)
         if existing_file_hash == hash:
-            print(f"Found identical file: {filename}")
+            logger.info("Found identical file: %s", filename)
             break
         else:
             # # If no identical file is found, write the new file
             # new_file_path = os.path.join(nease_folder, 'new_file.pkl')
             # with open(new_file_path, 'wb') as new_file:
             # new_file.write(byte_stream)
-            print(f"New file write")
+            logger.info("New file write")

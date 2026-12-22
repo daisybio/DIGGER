@@ -1,4 +1,4 @@
-import traceback
+import logging
 
 import pandas as pd
 
@@ -12,6 +12,8 @@ import collections
 import mygene
 from django.conf import settings
 from django.utils.html import escape
+
+logger = logging.getLogger(__name__)
 
 
 pd.set_option('display.max_colwidth', 1000)
@@ -72,8 +74,7 @@ def webify_table(df, options=None):
     try:
         df = df.drop(columns=drop_col)
     except KeyError:
-        print(f"Columns {drop_col} not found in the dataframe. Skipping.")
-        pass
+        logger.warning("Columns %s not found in the dataframe. Skipping.", drop_col)
 
     return df
 
@@ -166,9 +167,7 @@ def process_standard(data,
 
     if only_divisible_by_3:
         data = data[data.symetric]
-        print(
-            "You selected to remove all exons that are not divisible by 3 [(abs(start-end)+1) / 3].\nIf you would like "
-            "to change this option, and include all exons, please change the parameter only_divisible_by_3 to False.")
+        logger.debug("Removing all exons that are not divisible by 3 [(abs(start-end)+1) / 3].")
 
     if remove_non_in_frame:
         # parse gene coord as one set
@@ -179,14 +178,12 @@ def process_standard(data,
 
         data = data.drop(columns=['coord'])
 
-        print(
-            "\nYou selected to remove all exons that are predicted to disturb the ORF or known to result in a "
-            "non-coding gene.\nIf you would like to change this option and include all exons, please change the "
-            "parameter remove_non_in_frame to False. ")
+        logger.debug("Removing all exons that are predicted to disturb the ORF or known to result in a "
+                     "non-coding gene.")
 
     filtred = initial - len(data)
     if filtred != 0:
-        print('\n' + str(filtred) + ' Exons out of ' + str(initial) + ' were removed.')
+        logger.info('%s exons out of %s were removed.', filtred, initial)
 
     # map to domains by calculating the overlap of exon coordinate and domain
     mapping_tb = pd.merge(data, mapping, left_on=columns[0], right_on='Gene stable ID').drop_duplicates()
@@ -208,7 +205,7 @@ def process_standard(data,
     except:
         # No delta PSI given
 
-        print('Delta PSI column was not found. Proceeding with all events (no filtering)')
+        logger.info('Delta PSI column was not found. Proceeding with all events (no filtering)')
         mapping_tb['max_change'] = '-'
 
     # any overlap is considered
@@ -283,7 +280,7 @@ def process_MAJIQ(data,
         data = data[data['ES'] == 'True']
 
     # helper functions:
-    print('Processing MAJIQ format...')
+    logger.debug('Processing MAJIQ format...')
     f = lambda x: [abs(float(y)) for y in x.split(';')]
     l = lambda x: any(y >= min_delta for y in x)
 
@@ -414,7 +411,7 @@ def process_MAJIQ(data,
         mapping_tb = mapping_tb[['Gene name', 'NCBI gene ID', 'Gene stable ID', 'Exon stable ID', 'Pfam ID',
                                  'max_change']].drop_duplicates()
 
-        print('MAJIQ output converted successfully to NEASE format.')
+        logger.debug('MAJIQ output converted successfully to NEASE format.')
 
     return mapping_tb, spliced_genes, elm_affected, pdb_affected
 
@@ -492,7 +489,7 @@ def Entrez_to_name(gene, mapping=None, mapping_dict=None, filter_col='NCBI gene 
     try:
         # make it backwards compatibale with other instances in the code but still enable fast lookups
         if isinstance(mapping, pd.DataFrame):
-            print("using df mapping")
+            logger.debug("Using df mapping")
             gene = str(gene)
             str_map = mapping[filter_col].astype(str)
             # convert mapping to dictionary

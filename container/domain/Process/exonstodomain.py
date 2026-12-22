@@ -3,6 +3,7 @@
 
 
 import csv
+import logging
 import networkx as nx
 import numpy as np
 import pickle
@@ -14,6 +15,8 @@ from domain.Process import process_data as pr
 from domain.Process.load_data import DomainG_all as Graphs
 from sqlalchemy import text
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 # --- Get database connection aka 'SQLAlchemie engine'
 engine = settings.DATABASE_ENGINE
@@ -45,7 +48,7 @@ def vis_node_(node, organism, missing=False):
             original += 1
         else:
             predicted += 1
-    print(f"Node {node} has {predicted} predicted edges and {original} original edges")
+    logger.debug("Node %s has %s predicted edges and %s original edges", node, predicted, original)
 
     g = nx.Graph()
     g.add_node(node)
@@ -91,13 +94,13 @@ def vis_node_(node, organism, missing=False):
                     color = 'RED' if missing else 'BLUE'
                     N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)} - {domain_name}", group: "MDomain", color: {color}, physics: false, source: {p_id}, value: "5"}},')
                 except KeyError:
-                    print("KeyError with", node)
+                    logger.debug("No gene name for node %s", n)
             # a gene node
             else:
                 try:
                     N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)}", group: "protein", physics: true, source: {p_id}, value: "2"}},')
                 except KeyError:
-                    print("KeyError with", node)
+                    logger.debug("No gene name for node %s", n)
 
     for e in g.edges(data=True):
 
@@ -142,7 +145,7 @@ def expand_table(table, unique_domains, entrezID, organism):
     Text_nodes = {}
     text_edges = {}
     for domain in unique_domains:
-        print("Unique domains:", entrezID, domain)
+        logger.debug("Unique domains: %s %s", entrezID, domain)
         node = entrezID + "/" + domain
         if Graph.has_node(node):
             # add a function that convert from entrez ID to 
@@ -216,7 +219,7 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
 
     # avoid duplicates as well as False values
     co_partners = list(set([x for x in co_partners if type(x) == str]))
-    print(f"Co partners: {co_partners}")
+    logger.debug("Co partners: %s", co_partners)
 
     for exon_ID in exon_IDs:
         p1 = tr_1[tr_1['Exon stable ID_x'] == exon_ID].drop(
