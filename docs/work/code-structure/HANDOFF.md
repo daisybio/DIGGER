@@ -1,5 +1,5 @@
 # HANDOFF: DIGGER code structure
-Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 5 finished · fbdd423 and later commits are not pushed
+Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 5 finished · phase 5 is pushed
 
 ## Done
 - Phase 1: snapshots, recordings of the old code, browser check, GitHub workflow (EVIDENCE.md, "Phase 1").
@@ -14,9 +14,8 @@ Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 5 finis
 - Not fixed here: issue #78 (mouse network analysis), issue #79 (exon pages without an NCBI gene ID), issue #80 (domain list of the exon page) and issue #81 (legend image of the exon page).
 
 ## Open questions
-- Does the user accept the two behaviour changes (EVIDENCE.md, "Phase 4", "Differences")?
-- May the branch be pushed? A4 needs a green run on the head.
+- None. The user accepted the two behaviour changes on 2026-12-23.
 
 ## Next step (laptop, then server)
-Push, watch the pull request run, then the user tests on the server and clicks a NEASE pathway visualisation. Delete this file when the task is finished.
+Watch the pull request run on the head (A4), then the user tests on the server and clicks a NEASE pathway visualisation. Delete this file when the task is finished.
 The old code and its recorded runs are in `.claude/.cache/baseline-941c095`.

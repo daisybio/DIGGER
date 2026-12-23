@@ -166,7 +166,7 @@ Four commits, one per graph: f44c0cb (protein), 3c47911 (domain), 9952c26 (multi
 
 ### Codex adversarial review (`codex-adversarial.md`)
 **Act on**
-- Finding 5, two behaviour changes (a multiple query without a graph no longer returns HTTP 500, and domains without interactions get an empty DomainView): the user has to accept them.
+- Finding 5, two behaviour changes (a multiple query without a graph no longer returns HTTP 500, and domains without interactions get an empty DomainView): the user accepted both on 2026-12-23.
 - Finding 6, final checks missing: done above, except A4, which needs a push.
 
 **Consider**
