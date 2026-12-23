@@ -105,7 +105,8 @@ def Construct_network(proteins_id, missing, job_ID, organism):
 
                         # Interacted domain is missing
                         if (d1 in missing[gene1]) or (d2 in missing[gene2]):
-                            E.append(f'{{from: "{e[0]}", to: "{e[1]}", dashes: true, title:"Lost {d1} - {d2} {confidence}", color: "{color}"}},')
+                            E.append({'from': e[0], 'to': e[1], 'dashes': True,
+                                      'title': f'Lost {d1} - {d2} {confidence}', 'color': color})
                             affected_nodes.append(e[0])
                             affected_nodes.append(e[1])
 
@@ -115,7 +116,7 @@ def Construct_network(proteins_id, missing, job_ID, organism):
 
                         else:
                             # Interaction retained
-                            E.append(f'{{from: "{e[0]}", to: "{e[1]}", title:"{d1} - {d2} {confidence}", color: "{color}"}},')
+                            E.append({'from': e[0], 'to': e[1], 'title': f'{d1} - {d2} {confidence}', 'color': color})
                             DDI_nodes.append(e[0])
                             DDI_nodes.append(e[1])
 
@@ -152,8 +153,7 @@ def Construct_network(proteins_id, missing, job_ID, organism):
                 source.append('PPI-DDI (Predicted)' if pred else 'PPI-DDI')
 
             if not inter:
-                E.append("{from: '" + e[0] + "', to: '" + e[
-                    1] + "', title:'PPI',  color: CHOOSEN, smooth: {type: 'continuous'}},")
+                E.append(ppi_edge(e, 'PPI'))
                 p1.append(e[0])
                 p1_name.append(pr.entrez_to_name(e[0], organism))
                 p2.append(e[1])
@@ -168,8 +168,8 @@ def Construct_network(proteins_id, missing, job_ID, organism):
                 score.append('1.0')
                 source.append('PPI')
         else:  # Both genes have no domains
-            E.append("{from: '" + e[0] + "', to: '" + e[1] + "', title:'PPI evidence',  color: CHOOSEN, smooth: {type: 'continuous'}},")
-            E.append("{from: '" + e[0] + "', to: '" + e[1] + "', title:'PPI',  color: CHOOSEN, smooth: {type: 'continuous'}},")
+            E.append(ppi_edge(e, 'PPI evidence'))
+            E.append(ppi_edge(e, 'PPI'))
             p1.append(e[0])
             p1_name.append(pr.entrez_to_name(e[0], organism))
             p2.append(e[1])
@@ -187,19 +187,13 @@ def Construct_network(proteins_id, missing, job_ID, organism):
     for n in N:
         ensembl = entrez_to_ensembl(n, organism)
         if (n in affected_nodes) and (missing[ensembl] != []):
-            nodes.append(
-                "{id: \"" + n + "\",url:  '" + home + "ID/gene/" + organism + "/" + ensembl + "' , color: CHOOSEN2, label:  '" + pr.entrez_to_name(
-                    n, organism) + "'}, ")
-
+            color = {'color': 'CHOOSEN2'}
         elif n in DDI_nodes:
-            nodes.append(
-                "{id: \"" + n + "\", url:  '" + home + "ID/gene/" + organism + "/" + ensembl + "' , color: CHOOSEN3, label:  '" + pr.entrez_to_name(
-                    n, organism) + "'},")
-
+            color = {'color': 'CHOOSEN3'}
         else:
-            nodes.append(
-                "{id: \"" + n + "\", url:  '" + home + "ID/gene/" + organism + "/" + ensembl + "' , label:  '" + pr.entrez_to_name(
-                    n, organism) + "'},")
+            color = {}
+        nodes.append({'id': n, 'url': home + 'ID/gene/' + organism + '/' + ensembl, **color,
+                      'label': pr.entrez_to_name(n, organism)})
 
     # Table of interactions
     pd_interaction = pd.DataFrame(
@@ -245,6 +239,10 @@ def Construct_network(proteins_id, missing, job_ID, organism):
     nx.write_graphml(weighted_G, f'{jobs_networks_path}/{job_ID}.graphml')
 
     return nodes, E, pd_html
+
+
+def ppi_edge(edge, title):
+    return {'from': edge[0], 'to': edge[1], 'title': title, 'color': 'CHOOSEN', 'smooth': {'type': 'continuous'}}
 
 
 def analysis_input_isoforms(Inputs, organism):

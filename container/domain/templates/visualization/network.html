@@ -101,6 +101,9 @@
 {% endblock content %}
 
 {% block bottom-script %}
+    {% include 'visualization/graph_data.html' %}
+    {{ pv_nodes|json_script:"nodes" }}
+    {{ pv_edges|json_script:"edges" }}
     <script type="text/javascript">
         var CHOOSEN = 'blue',
             CHOOSEN3 = 'orange'
@@ -108,20 +111,9 @@
             GREEN = 'green';
 
 
-        var nodes = new vis.DataSet([
-            {% for node in pv_nodes %}
-                {{ node|safe }}
-            {% endfor %}
-
-        ]);
-
-        // create an array with edges
-        var edges = new vis.DataSet([
-            {% for edge in pv_edges %}
-                {{ edge|safe }}
-            {% endfor %}
-
-        ]);
+        const networkConstants = {CHOOSEN, CHOOSEN2, CHOOSEN3};
+        var nodes = new vis.DataSet(readGraphItems("nodes", networkConstants));
+        var edges = new vis.DataSet(readGraphItems("edges", networkConstants));
 
         // create a network
         var container = document.getElementById("interaction-network");
