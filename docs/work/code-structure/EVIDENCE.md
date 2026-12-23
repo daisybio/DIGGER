@@ -140,8 +140,8 @@ Four commits, one per graph: f44c0cb (protein), 3c47911 (domain), 9952c26 (multi
 - The start value of the ProteinView filter is now read from its list on both pages. The exon page had `PPI` as a fixed value, which is also the first entry of the list.
 
 ### Findings
-- **The domain list of the exon page has no effect.** The graph always shows the domain that was preselected, also when the list names another one. For ENSE00000654697 the list starts with PF04692, while the graph shows PF00341. Four of the ten sampled exons with several domains offer more than one entry, and all four are affected. 941c095 behaves the same, so it was not fixed here. 6,265 human and 5,728 mouse exons encode more than one domain.
-- The ProteinView of the exon page asks for `network_legend.png`, which does not exist, so its legend is missing. Only `network_legend.webp` exists. The snapshots contain the wrong name, so it was not changed.
+- **The domain list of the exon page has no effect.** The graph always shows the domain that was preselected, also when the list names another one. For ENSE00000654697 the list starts with PF04692, while the graph shows PF00341. Four of the ten sampled exons with several domains offer more than one entry, and all four are affected. 941c095 behaves the same, so it was not fixed here. 6,265 human and 5,728 mouse exons encode more than one domain. It is reported as issue #80.
+- The ProteinView of the exon page asks for `network_legend.png`, which does not exist, so its legend is missing. Only `network_legend.webp` exists. The snapshots contain the wrong name, so it was not changed. It is reported as issue #81.
 
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
