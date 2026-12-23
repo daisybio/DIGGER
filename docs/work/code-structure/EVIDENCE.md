@@ -103,7 +103,7 @@ Four commits: 48cc2a8 (named results), 735272f (NEASE result context), 00939c9 (
 ### Findings
 - **Some human exon pages return HTTP 500.** Two of 130 random exons failed, ENSE00003805136 and ENSE00003647082, with `KeyError: 'False'` in `TranscriptsID_to_table`. The lookup of the gene returns `False` when it finds no NCBI gene ID, and the page then uses this value as an ID. The error is older than this task and was not fixed, because this task must not change behaviour. It is reported as issue #79.
 
-## Phase 4: graph data as JSON and shared templates (in progress)
+## Phase 4: graph data as JSON and shared templates (2026-12-23)
 ### Commit 1: snapshot reader (2026-12-23)
 Both readers accept the old JavaScript objects and the new JSON scripts. No application code and no golden file changed.
 
@@ -115,6 +115,33 @@ Both readers accept the old JavaScript objects and the new JSON scripts. No appl
 | Fast checks | `fast.sh` | 72 passed, no CRAP violation |
 
 The reader expects one flat list per graph. Each item names its confidence, and `width` is a multiple of `WIDTH_SCALE`. This is the form that `test_A3`, `test_A14` and `test_A15` use.
+
+### Commits 2 to 5: graph data as JSON
+Four commits, one per graph: f44c0cb (protein), 3c47911 (domain), 9952c26 (multiple queries) and 764159c (network analysis). Commits 6 and 7 share the templates. A last commit splits `vis_pv_node_`, whose complexity had grown to 12.
+
+| Criterion | Command | Result |
+|---|---|---|
+| A1, A2 | `test_page_snapshots.py` and the page tests of `test_structure_snapshots.py` after every commit | Pass; no golden file changed |
+| A3, A7, A9, A11, A13, A14, A15, A17, A22, A23 | `baseline.sh new python -m pytest test_code_structure.py`, before the split of `vis_pv_node_` | 10 passed |
+| A14 | `git grep` for `{id:` and `{from:` in the Python files of the app | No match |
+| A16 | `browser_check.py compare` after every graph and template commit and on the final code | No page differs from 941c095. The script `test_A16` itself was not run |
+| A17 | Reading the templates; `test_A17` | Exon and transcript include `protein_view.html`, `domain_view.html`, `interaction_view.html` and `canvas_height.html`. Both NEASE pages extend `nease_result_base.html`. The visualization templates went from 5,063 to 3,357 lines |
+| Same content for more inputs | `compare_pages.py content` on the final code | 878 requests, 439 per organism: status, redirect, text, tables and graphs are the same as with 941c095 |
+| Same colours, widths, lengths and options | A one-time script that reads the complete nodes, edges and options from vis-network, on 764159c without the shared templates | 68 states of 8 pages are identical |
+| Example walk-through | A one-time script that clicks through all steps in the old and the new code | The 10 steps show the same text, tab, position and highlighted element, without a script error |
+| A20 | The tests of `harness.sh` in three containers, `crap.py` on the combined coverage, `manage.py check` | 133 passed, 312 functions checked without a CRAP violation, no issue found. After the split of `vis_pv_node_`, only `test_nease_runs.py` was not repeated. `harness.sh` itself was not run |
+
+`phase4-pages.jpg` shows one human page of each kind with its views.
+
+### Differences
+- When the graph of a multiple query cannot be built, the page now shows its tables without a graph. Before, a second error led to HTTP 500.
+- A page whose domains have no interactions gets an empty DomainView instead of a script error. This follows from the code and was not tried in the browser.
+- Exon and transcript keep their visible differences as parameters of the shared templates.
+- The start value of the ProteinView filter is now read from its list on both pages. The exon page had `PPI` as a fixed value, which is also the first entry of the list.
+
+### Findings
+- **The domain list of the exon page has no effect.** The graph always shows the domain that was preselected, also when the list names another one. For ENSE00000654697 the list starts with PF04692, while the graph shows PF00341. Four of the ten sampled exons with several domains offer more than one entry, and all four are affected. 941c095 behaves the same, so it was not fixed here. 6,265 human and 5,728 mouse exons encode more than one domain.
+- The ProteinView of the exon page asks for `network_legend.png`, which does not exist, so its legend is missing. Only `network_legend.webp` exists. The snapshots contain the wrong name, so it was not changed.
 
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.

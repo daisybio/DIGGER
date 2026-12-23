@@ -5,6 +5,8 @@
   python3 compare_pages.py diff old-human.json new-human.json
 
 Meant for changes that must not alter the HTML at all. Pages with HTTP 500 are compared by status only.
+"content" instead of "diff" compares what the snapshot reader finds, for changes that rewrite the scripts of a page. It needs
+the current code: baseline.sh new python /baseline/compare_pages.py content run/old-human.json run/new-human.json
 """
 import collections
 import json
@@ -64,14 +66,21 @@ def record(organism):
     json.dump(pages, sys.__stdout__)
 
 
-def diff(old_file, new_file):
+def content(old_file, new_file):
+    import django
+    django.setup()
+    from domain.test_snapshot_reader import read_page
+    diff(old_file, new_file, lambda page: [*page[:2], read_page(page[2])])
+
+
+def diff(old_file, new_file, read=lambda page: page):
     old, new = (json.load(open(f)) for f in (old_file, new_file))
     assert old.keys() == new.keys()
-    different = [url for url in old if old[url] != new[url]]
+    different = [url for url in old if read(old[url]) != read(new[url])]
     print(len(old), "requests, status", dict(collections.Counter(page[0] for page in old.values())),
           "different:", len(different), different[:10])
     sys.exit(bool(different))
 
 
 if __name__ == "__main__":
-    {"record": record, "diff": diff}[sys.argv[1]](*sys.argv[2:])
+    {"record": record, "diff": diff, "content": content}[sys.argv[1]](*sys.argv[2:])
