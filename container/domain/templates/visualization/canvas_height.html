@@ -1,0 +1,16 @@
+<script>
+    function addHeightListener(inputId, outputId) {
+        try {
+            const inputElement = document.getElementById(inputId);
+            inputElement.addEventListener("input", function () {
+                document.getElementById(outputId).style.height = `${this.value}px`;
+            });
+        } catch (e) {
+            console.log(e);
+        }
+    }
+
+    addHeightListener("proteinCanvasRange", "protein-network");
+    addHeightListener("domainCanvasRange", "domain-network");
+    addHeightListener("interactionCanvasRange", "interaction-network");
+</script>

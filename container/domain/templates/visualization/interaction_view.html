@@ -1,0 +1,251 @@
+{% load static %}
+<!-- View options -->
+<h5>
+  <!-- Interaction partner menu -->
+  <div class="form-group row">
+    <label for="inputEmail3" class="col-sm-2 d-flex align-items-center" style="vertical-align: middle"><b>Interaction partner</b></label>
+    <!-- modal button -->
+    <div class="col-sm-5">
+      <button type="button" class="btn btn-light border col" data-toggle="modal" data-target="#exampleModal"
+              style="background: white; color: #495057; font-size: 1rem;">
+        Select interaction partner
+      </button>
+    </div>
+    <div class="col-sm-4 d-flex align-items-center">
+      <!-- Currently selected info -->
+      Currently selected: &nbsp; <b id="selectedInteractionView"> {{ first_name | safe }}</b>
+    </div>
+    <!-- Modal -->
+    <div class="modal fade" id="exampleModal" tabindex="-1" role="dialog"
+         aria-labelledby="exampleModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div class="col-md-4">
+              <h5 class="modal-title" id="exampleModalLabel">Interactions + % missing DDIs</h5>
+            </div>
+            <div class="col-md-4">
+              <button class="btn btn-primary" id="interactionViewDeselect">Deselect all</button>
+              <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+              </button>
+            </div>
+          </div>
+          <div class="modal-body">
+            <div class="row" id="nodeFilterSelect3">
+              {% for key, value in Interactiveview_select.items %}
+                <div class="col">
+                  <p><b>{{ key }}</b></p>
+                  {% for s in value %}
+                    <div class="form-check my-1">
+                      <input class="form-check-input" type="checkbox" name="InteractionChecks"
+                             id="{{ s.1 }}"
+                             value="{{ s.1 }}">
+                      <label class="form-check-label" style="width: 50%" for="{{ s.1 }}">{{ s.0 }}</label>
+                      <label class="form-check-label" style="text-align: right" id="{{ s.1 }}Label"
+                             for="{{ s.1 }}Radio">{{ s.2 }}%</label>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Option menu -->
+  <div class="form-group row">
+    <div class="col-sm-2"><b>Options</b></div>
+    <div class="col-sm-{{ option_width }}">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input" id="physicsSwitchInteraction"
+               name="physics-checkbox-interaction" checked>
+        <label class="custom-control-label" for="physicsSwitchInteraction">Enable
+          physics</label>
+      </div>
+    </div>
+    <div class="col-sm-3">
+      <div class="form-inline">
+        <label for="formControlRange">Canvas height</label>
+        <input type="range" class="form-control-range" min="100" max="1000" step="10" value="840" id="interactionCanvasRange">
+      </div>
+    </div>
+  </div>
+  <div class="form-group row">
+    <div class="col-sm-2"><b>Predicted DDIs</b></div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-interaction"
+               id="high_interaction"
+               name="predicted-checkbox-high"
+               value="high">
+        <label class="custom-control-label" for="high_interaction">High</label>
+      </div>
+    </div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-interaction"
+               id="mid_interaction"
+               name="predicted-checkbox-mid"
+               value="mid">
+        <label class="custom-control-label" for="mid_interaction">Medium</label>
+      </div>
+    </div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch predicted">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-interaction"
+               id="low_interaction"
+               name="predicted-checkbox-low"
+               value="low">
+        <label class="custom-control-label" for="low_interaction">Low (confidence)</label>
+      </div>
+    </div>
+  </div>
+</h5>
+
+<div style="text-align: center;">
+  <div id="interaction-network"></div>
+
+  {{ pv_nodes|json_script:"interactionViewNodes" }}
+  {{ pv_edges|json_script:"interactionViewEdges" }}
+  <script type="text/javascript">
+
+      var PR_LENGTH = 500,
+          LENGTH_domain = 20,
+          PR_DM = 400,
+          LENGTH_SUB = 50,
+          WIDTH_SCALE = 2,
+          LIGHTGREEN = "lightgreen"
+      GREEN = "green",
+          RED = "#C5000B",
+          //ORANGE = "orange",
+          YELLOW = "orange",
+          WHITE = "EED5EB"
+      //GRAY = '#666666',
+      GRAY = "gray",
+          BLACK = "#2B1B17";
+      missing = '#C70039';
+      Residue = '#DA70D6';
+
+
+      const interactionViewConstants = {
+          PR_LENGTH, LENGTH_domain, PR_DM, WIDTH_SCALE, GREEN, LIGHTGREEN, YELLOW, missing, Residue
+      };
+      var interactionViewNodes = readGraph("interactionViewNodes", interactionViewConstants);
+      var interactionViewEdges = readGraph("interactionViewEdges", interactionViewConstants);
+
+      const interactionViewSelector = document.getElementById("nodeFilterSelect3");
+
+      // create a network
+      var interactionViewContainer = document.getElementById('interaction-network');
+
+      var interactionViewOptions = {
+
+
+          interaction: {
+              navigationButtons: true,
+
+          },
+          physics: {
+              enabled: true,
+              barnesHut: {gravitationalConstant: -10000},
+              stabilization: {iterations: 20},
+          },
+
+
+          nodes: {
+              scaling: {
+                  min: 16,
+                  max: 32
+              }
+          },
+          edges: {
+              color: WHITE,
+              smooth: false,
+
+          },
+
+
+          groups: {
+              protein: {
+                  shape: "dot",
+                  color: GRAY, // orange
+                  font:
+                      {
+                          size: 18, // px
+                      }
+              },
+
+
+              domain: {
+                  shape: "triangle",
+                  color: "#2B7CE9" // blue
+              },
+
+
+              transcript: {
+                  shape: "square",
+                  color: "#109618" // green
+              }
+          }
+      };
+
+      const interactionViewEntrezID = "{{ entrezID|safe }}";
+
+      let interactionViewFilterSet = new Set([interactionViewEntrezID]);
+
+      var interactionViewPhysicsCheckbox = document.querySelector("input[name=physics-checkbox-interaction]");
+
+      var interactionViewCheckboxes = document.querySelectorAll(".predicted-checkbox-interaction");
+
+      function interactionViewFilter(node) {
+          if (interactionViewFilterSet.size === 1) {
+              return (node.id === "{{ entrezID|safe }}") || (node.id === "{{ first_vict|safe }}")
+                  || (node.origin === "{{ first_vict|safe }}") || (node.origin === "{{ entrezID|safe }}");
+          }
+          return interactionViewFilterSet.has(node.id) || interactionViewFilterSet.has(node.origin);
+      }
+
+      const selectedInteractionView = document.getElementById("selectedInteractionView");
+      // change the FilterSet and the Names when a partner is selected
+      interactionViewSelector.addEventListener("change", function () {
+          console.log(interactionViewSelector)
+          const interactionViewPartners = document.querySelectorAll("input[name=InteractionChecks]:checked");
+          // get the labels of all partners
+          const names = Array.from(interactionViewPartners).map(function (partner) {
+              return partner.labels[0].innerText;
+          });
+          // add all partners as a comma seperated string list
+          // selectedInteractionView.innerHTML = names.map(function (name) {return name;}).join(", ");
+          selectedInteractionView.innerHTML = names.join(", ");
+          // set the values of the interactionViewFilterSet and add the entrezID of the original transcript
+          interactionViewFilterSet = new Set(Array.from(interactionViewPartners).map(function (partner) {
+              return partner.value;
+          }));
+          interactionViewFilterSet.add(interactionViewEntrezID);
+      });
+
+      // Deselect all button
+      const interactionViewDeselect = document.getElementById("interactionViewDeselect");
+      interactionViewDeselect.addEventListener("click", function () {
+          interactionViewFilterSet = new Set([interactionViewEntrezID]);
+          selectedInteractionView.innerHTML = "{{ first_name | safe }}";
+          interactionViewSelector.querySelectorAll("input[name=InteractionChecks]:checked").forEach(function (input) {
+              input.checked = false;
+          });
+      });
+
+      startNetwork(interactionViewContainer, interactionViewOptions, interactionViewCheckboxes,
+          interactionViewPhysicsCheckbox, interactionViewSelector, interactionViewFilterSet,
+          interactionViewNodes, interactionViewEdges, interactionViewFilter);
+
+
+
+  </script>
+  <center>
+    <img class="resize" src="{% static 'image/network_legend.webp' %}" alt="">
+  </center>
+</div>
