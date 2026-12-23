@@ -215,7 +215,7 @@ def exon(request, organism, exon_ID):
 
     else:
         nodes, edges, pd_interaction = [], [], []
-        domain_view = exd.DomainView({}, {}, [], [], [], [])
+        domain_view = exd.DomainView([], [], [], [], [])
 
     # PPI res interfaces on the exon:
     # table: HTML table with all PPIs that have res interface mapped to the exon
@@ -285,8 +285,7 @@ def exon(request, organism, exon_ID):
         'pv_edges': edges,
 
         'first_domain': domain_view.first_domain,
-        'switch1': domain_view.options,
-        'switch2': domain_view.cases,
+        'switch1': domain_view.domains,
         'Domainview_edges': domain_view.edges,
         'Domainview_nodes': domain_view.nodes,
 
@@ -294,7 +293,7 @@ def exon(request, organism, exon_ID):
         'first_vict': first_victim,
         'first_name': first_name,
 
-        'enable_Proteinview': len(domain_view.edges.get('original', [])) < 70,
+        'enable_Proteinview': exd.number_of_original(domain_view.edges) < 70,
     }
     return render(request, 'visualization/exon.html', context)
 
@@ -362,7 +361,7 @@ def transcript(request, P_id, organism):
 
     domain_view = exd.domain_view(entrezID, unique, missing_domains, organism)
 
-    len_edges_domainV = sum(len(group) for group in domain_view.edges.values())
+    len_edges_domainV = len(domain_view.edges)
 
     context = {
         'dt': info.exon_table,
@@ -389,9 +388,8 @@ def transcript(request, P_id, organism):
         'first_name': first_name,
 
         'first_domain': domain_view.first_domain,
-        'switch1': domain_view.options,
-        'switch1_missing': domain_view.missing_options,
-        'switch2': domain_view.cases,
+        'switch1': domain_view.domains,
+        'switch1_missing': domain_view.missing_domains,
         'Domainview_edges': domain_view.edges,
         'Domainview_nodes': domain_view.nodes,
 

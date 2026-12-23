@@ -45,12 +45,11 @@ class TranscriptInfo(NamedTuple):
 
 
 class DomainView(NamedTuple):
-    nodes: dict
-    edges: dict
+    nodes: list
+    edges: list
     first_domain: str
-    options: list
-    missing_options: list
-    cases: list
+    domains: list  # only domains with interactions
+    missing_domains: list
 
 
 # load the network
@@ -61,7 +60,6 @@ def load_obj(name):
 
 # function for visualization  DomainView
 def vis_node_(node, organism, missing=False):
-    p_id = '"' + node.split(".")[1] + '"'
     ppp = node.split(".")[1]
     node = node.split(".")[0] + "/" + node.split(".")[1]
     DomainG = Graphs[organism]
@@ -98,10 +96,8 @@ def vis_node_(node, organism, missing=False):
             g.add_edge(node, domain, confidence='original')
 
 
-    # nodes
-    N = {'original': [], 'high': [], 'mid': [], 'low': []}
-    # edges
-    E = {'original': [], 'high': [], 'mid': [], 'low': []}
+    N = []
+    E = []
     for n in g.nodes:
         # find if there is an edge connected to this node that is not predicted
         confidence = set()
@@ -112,70 +108,65 @@ def vis_node_(node, organism, missing=False):
             # Domain node
             if len(n.split("/")) == 1:
                 label_name = pr.Domain_name(n)[0] + ' (' + n + ')'
-                N[confid].append(f'{{id: "{n + ppp}", label: "{label_name}", group: "Domain", physics: true, source: {p_id}, value: "4"}},')
+                N.append({'id': n + ppp, 'label': label_name, 'group': 'Domain', 'physics': True, 'source': ppp,
+                          'value': '4', 'confidence': confid})
                 continue
 
             gene = n.split("/")[0]
+            try:
+                gene_name = pr.entrez_to_name(gene, organism)
+            except KeyError:
+                logger.debug("No gene name for node %s", n)
+                continue
             # Main Domain of interest
             if n == node:
-                try:
-                    domain_name = n.split("/")[1]
-                    domain_name = pr.Domain_name(domain_name)[0] + ' (' + domain_name + ')'
-                    # if the node is missing in the isoform, make it red
-                    color = 'RED' if missing else 'BLUE'
-                    N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)} - {domain_name}", group: "MDomain", color: {color}, physics: false, source: {p_id}, value: "5"}},')
-                except KeyError:
-                    logger.debug("No gene name for node %s", n)
+                domain_name = n.split("/")[1]
+                domain_name = pr.Domain_name(domain_name)[0] + ' (' + domain_name + ')'
+                # if the node is missing in the isoform, make it red
+                N.append({'id': n + ppp, 'label': f'{gene_name} - {domain_name}', 'group': 'MDomain',
+                          'color': 'RED' if missing else 'BLUE', 'physics': False, 'source': ppp, 'value': '5',
+                          'confidence': confid})
             # a gene node
             else:
-                try:
-                    N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)}", group: "protein", physics: true, source: {p_id}, value: "2"}},')
-                except KeyError:
-                    logger.debug("No gene name for node %s", n)
+                N.append({'id': n + ppp, 'label': gene_name, 'group': 'protein', 'physics': True, 'source': ppp,
+                          'value': '2', 'confidence': confid})
 
     for e in g.edges(data=True):
-
+        confidence = e[2]['confidence']
+        edge = {'from': e[0] + ppp, 'to': e[1] + ppp}
         # edge to the main domain
         if any(x == node for x in e):
-            colour = 'GREEN' if e[2]['confidence'] == 'original' else 'LIGHTGREEN'
-            dashes = 'true' if missing else 'false'
-            E[e[2]['confidence']].append(f'{{from: "{e[0] + ppp}", to: "{e[1] + ppp}", length:  L1, dashes: {dashes}, '
-                                         f'width: WIDTH_SCALE * 2, color:  {colour} }},')
-
+            edge.update(length='L1', dashes=missing, width=2, color='GREEN' if confidence == 'original' else 'LIGHTGREEN')
         else:
-            colour = 'YELLOW' if e[2]['confidence'] == 'original' else 'YELLOW'
-
-            E[e[2]['confidence']].append(f'{{from: "{e[0] + ppp}", to: "{e[1] + ppp}", length:  L2, width: '
-                                         f'WIDTH_SCALE, color:  {colour} }},')
+            edge.update(length='L2', width=1, color='YELLOW')
+        E.append({**edge, 'confidence': confidence})
 
     return N, E
 
 
 def domain_view(entrezID, domains, missing_domains, organism):
     """Merge the graphs of all domains of a protein. `domains` must not be empty."""
-    nodes = {}
-    edges = {}
-    options = []
-    missing_options = []
-    cases = []
+    nodes = []
+    edges = []
+    shown = []
+    shown_missing = []
     first = domains[0]
     maxx = 0
     for pfam, missing in [(d, False) for d in domains] + [(d, True) for d in missing_domains]:
         n, e = vis_node_(entrezID + "." + pfam, organism, missing=missing)
-        if len(e['original']) > maxx:
-            # This is the number of confidence groups, not of edges. Changing it would select other domains.
-            maxx = len(e)
+        if number_of_original(e) > maxx:
+            # A fixed limit instead of the number of edges. Changing it would select other domains.
+            maxx = 4
             first = pfam
-        if any(e.values()):
-            for merged, new in ((nodes, n), (edges, e)):
-                for confidence, items in new.items():
-                    merged.setdefault(confidence, []).extend(items)
-            if missing:
-                missing_options.append(f'<option value="{pfam}"> {pfam} (missing in the isoform) </option>')
-            else:
-                options.append(f'<option value="{pfam}"> {pfam}</option>')
-            cases.append(f'case "{pfam}": return node.source === "{pfam}";')
-    return DomainView(nodes, edges, first, options, missing_options, cases)
+        if e:
+            nodes += n
+            edges += e
+            (shown_missing if missing else shown).append(pfam)
+    return DomainView(nodes, edges, first, shown, shown_missing)
+
+
+def number_of_original(edges):
+    return sum(edge['confidence'] == 'original' for edge in edges)
 
 
 def expand_table(table, unique_domains, entrezID, organism):

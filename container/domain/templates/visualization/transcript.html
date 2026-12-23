@@ -453,13 +453,13 @@
                   <select id="nodeFilterSelect2" class="form-control">
                     <optgroup label="Domains of the isoform">
                       {% for s in switch1 %}
-                        {{ s|safe }}
+                        <option value="{{ s }}"> {{ s }}</option>
                       {% endfor %}
                     </optgroup>
                     {% if dis1 %}
                       <optgroup label="Domains missing in the isoform">
                         {% for s in switch1_missing %}
-                          {{ s|safe }}
+                          <option value="{{ s }}"> {{ s }} (missing in the isoform) </option>
                         {% endfor %}
                       </optgroup>
                     {% endif %}
@@ -518,6 +518,8 @@
 
             <!-- Vis.js Network-->
             <div id="domain-network"></div>
+            {{ Domainview_nodes|json_script:"domainViewNodes" }}
+            {{ Domainview_edges|json_script:"domainViewEdges" }}
             <script type="text/javascript">
                 var L1 = 300,
                     L2 = 30,
@@ -535,19 +537,9 @@
                     GRAY = "gray",
                     BLACK = "#2B1B17";
 
-                // create singular dictionary
-                const domainViewNodes = {
-                    {% for key, value in Domainview_nodes.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
-                };
-
-                // create singular dictionary
-                const domainViewEdges = {
-                    {% for key, value in Domainview_edges.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
-                };
+                const domainViewConstants = {L1, L2, WIDTH_SCALE, GREEN, LIGHTGREEN, RED, BLUE, YELLOW};
+                const domainViewNodes = readGraph("domainViewNodes", domainViewConstants);
+                const domainViewEdges = readGraph("domainViewEdges", domainViewConstants);
 
                 // initiate all the variables needed for the network
                 const domainViewFilterSelector = document.getElementById("nodeFilterSelect2");
@@ -617,15 +609,7 @@
                     if (domainViewFilterSelector.value === "") {
                         return node.source === "{{ first_domain|safe}}";
                     }
-                    switch (domainViewFilterSelector.value) {
-
-                        {% for s in switch2 %}
-                            {{ s|safe }}
-                        {% endfor %}
-
-                        default:
-                            return true;
-                    }
+                    return node.source === domainViewFilterSelector.value;
                 }
 
                 // start network from createNetwork.js file
