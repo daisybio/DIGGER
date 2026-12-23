@@ -165,23 +165,20 @@ def multiple_queries(request, inputs, organism):
         except AttributeError:
             logger.warning("Could not read the domains of one of the queries", exc_info=True)
     # for each id, get the graph data
-    combined_nodes = {}
-    combined_edges = {}
+    nodes, edges = [], []
     try:
         # convert id_list ids to entrez ids
         subgraph_g, confirmed_proteins, missing_domains = mq.create_subgraph(id_list, organism)
 
         nodes, edges = mq.vis_nodes_many(subgraph_g, id_list, confirmed_proteins, missing_domains)
-        combined_nodes = {k: combined_nodes.get(k, []) + v for k, v in nodes.items()}
-        combined_edges = {k: combined_edges.get(k, []) + v for k, v in edges.items()}
     except Exception:
         logger.exception("Could not build the graph of the queries")
 
     context = {
-        'show_network': len(combined_nodes['original']) > 0,
+        'show_network': len(nodes) > 0,
         'trans_table': transcript_table,
-        'combined_nodes': combined_nodes,
-        'combined_edges': combined_edges,
+        'combined_nodes': nodes,
+        'combined_edges': edges,
         'switch': [],
         'not_found': not_found,
     }
