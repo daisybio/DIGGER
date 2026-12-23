@@ -265,32 +265,27 @@ def vis_pv_node_(g, entrezID, protein_with_DDI, tran_name, missing_domain, co_pa
     N = []
     E = []
     for node in g.nodes():
-        confidence = set()
-        for e in g.edges(node, data=True):
-            confidence.add(e[2].get('confidence', 'original'))
-
-        is_domain = len(node.split('/')) == 2
-        for c in confidence:
-            # node of a protein:
-            if node != entrezID and not is_domain:
-                try:
-                    label = pr.entrez_to_name(node, organism)
-                except KeyError:
-                    logger.debug('No gene name for node %s', node)
-                    continue
-                color = {}
-            else:
-                label = node_label(node, entrezID, tran_name)
-                color = {'color': 'missing'} if node in missing_domain else {}
-            N.append({'id': node, 'label': label, **color, 'group': 'domain' if is_domain else 'protein',
-                      'physics': node != entrezID, **source_node(node, protein_with_DDI),
-                      'value': '2' if is_domain else '4', 'confidence': c})
+        try:
+            item = graph_node(node, entrezID, protein_with_DDI, tran_name, missing_domain, organism)
+        except KeyError:
+            logger.debug('No gene name for node %s', node)
+            continue
+        for confidence in {e[2].get('confidence', 'original') for e in g.edges(node, data=True)}:
+            N.append({**item, 'confidence': confidence})
 
     for e in g.edges(data=True):
         E.append({'from': e[0], 'to': e[1], 'dashes': [2, 2, 10, 10] if is_lost(e, missing_domain) else False,
                   **edge_option(e, entrezID, co_partners), 'confidence': e[2].get('confidence', 'original')})
 
     return N, E, len(g) - 1
+
+
+def graph_node(node, entrezID, protein_with_DDI, tran_name, missing_domain, organism):
+    is_domain = len(node.split('/')) == 2
+    color = {'color': 'missing'} if node in missing_domain else {}
+    return {'id': node, 'label': node_label(node, entrezID, tran_name, organism), **color,
+            'group': 'domain' if is_domain else 'protein', 'physics': node != entrezID,
+            **source_node(node, protein_with_DDI), 'value': '2' if is_domain else '4'}
 
 
 def edge_option(edge, entrezID, co_partners):
@@ -327,7 +322,7 @@ def source_node(node, protein_with_DDI):
     return {'source': 'DDI' if node in protein_with_DDI else 'PPI'}
 
 
-def node_label(node, entrezID, tran_name):
+def node_label(node, entrezID, tran_name, organism):
     # node of selected transcript
     if node == entrezID:
         label = tran_name
@@ -337,7 +332,7 @@ def node_label(node, entrezID, tran_name):
         label = node.split('/')[1]
 
     else:
-        label = node
+        label = pr.entrez_to_name(node, organism)
     return label
 
 
