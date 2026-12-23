@@ -1,0 +1,15 @@
+**I would not sign off on all 23 acceptance criteria yet.** I found six substantive gaps, including two where the browser comparison can pass without checking the claimed behaviour.
+
+1. **A16 — The browser comparison never observes edge confidence.** `graph_data.html:17–19` removes `confidence` when grouping graph items. `browser_check.py:27–29` subsequently reads that missing property. I inspected the recorded browser baseline with `gzip -dc docs/work/code-structure/baseline/browser.json.gz | jq -c '.[]|[.page,([.states[],.combinations[]]|map(.graphs[].edges[][2])|unique)]'`. Every graph-bearing page returned `[null]` for both organisms. The comparison cannot establish that displayed edges retain their confidence.
+
+2. **A16 — The NEASE browser comparison is vacuous.** Both recorded NEASE cases contain one state, zero combinations and zero graphs. `browser_check.py:75–98` never requests a pathway visualisation through the control at `nease_result_base.html:681`. A completely broken pathway visualisation could pass this comparison.
+
+3. **A8 — Submitted query lists are still written to application logs.** `container/domain/views.py:111` logs the complete multiple-query input, and `:451` logs the exon search input. Production INFO filtering suppresses these DEBUG messages, but enabling DEBUG exposes submitted identifiers. The successful network-job test does not exercise either route.
+
+4. **A3 — Snapshot normalisation can conceal changed table cells.** `container/domain/test_snapshot_reader.py:23–26` sorts every comma-separated cell and canonicalises domain pairs regardless of the column's meaning. Lines 153–158 additionally sort every table's data rows. For example, changing `A, B` to `B, A` in an order-sensitive cell passes. The deliberate mutations in `test_structure_snapshots.py:90–109` do not challenge this normalisation.
+
+5. **The unchanged-behaviour claim has documented counterexamples.** `container/domain/views.py:168–186` catches graph construction failures and returns a multiple-query page without its graph. `docs/work/code-structure/EVIDENCE.md:136–138` confirms that the former response was HTTP 500 and separately records changed behaviour for domains without interactions. These may be desirable fixes, but they are observable changes outside the stated goal and need explicit acceptance.
+
+6. **A20 and A21 — The committed evidence does not establish final verification.** `EVIDENCE.md:71,95,132` explicitly records omitted harness runs or substituted checks. `HANDOFF.md` still identifies the production PostgreSQL check and final harness as outstanding. The latest commit, `fbdd423`, also changes browser dependencies after the recorded phase-four comparisons. Earlier green results cannot certify that final commit.
+
+**Review scope:** I inspected `git diff 941c095...HEAD`, the acceptance tests, recorded browser data and verification evidence. I did not rerun Docker, Chromium, PostgreSQL or GitHub Actions. I made no repository changes.

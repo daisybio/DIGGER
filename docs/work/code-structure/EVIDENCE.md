@@ -143,6 +143,41 @@ Four commits, one per graph: f44c0cb (protein), 3c47911 (domain), 9952c26 (multi
 - **The domain list of the exon page has no effect.** The graph always shows the domain that was preselected, also when the list names another one. For ENSE00000654697 the list starts with PF04692, while the graph shows PF00341. Four of the ten sampled exons with several domains offer more than one entry, and all four are affected. 941c095 behaves the same, so it was not fixed here. 6,265 human and 5,728 mouse exons encode more than one domain. It is reported as issue #80.
 - The ProteinView of the exon page asks for `network_legend.png`, which does not exist, so its legend is missing. Only `network_legend.webp` exists. The snapshots contain the wrong name, so it was not changed. It is reported as issue #81.
 
+## Phase 5: browser libraries and final check (2026-12-23)
+`vis-network` 10.3.2 and `feather-icons` 4.29.2 are pinned with integrity hashes (fbdd423, ADR 0015).
+
+### Verifier (Haiku), range 941c095..fbdd423
+| criterion | verdict | evidence |
+|---|---|---|
+| A18: vis-network 10.3.2 and feather-icons 4.29.2 pinned, with integrity and crossorigin | PASS | `dpython.sh -m pytest -q /repo/tests/acceptance/test_code_structure.py -k test_A18` gave "1 passed, 22 deselected in 11.89s", exit 0. Separately, curl of the two pinned URLs plus `openssl dgst -sha384` gave `sha384-qEqAs1VsN9WH2myXDbiP2wGGIttL9bMRZBKCl54ZnzpDlVqbYANP9vMaoT/wvQcf` (feather, 76,047 bytes) and `sha384-rNcvTc5qbpL2GvGmlRIqi/4sW5xItNOHoR0qUpR8PPmM+QFIQm3cOARvBkk7yv2U` (vis, 646,088 bytes). Both match the attributes in the three templates. `git grep unpkg` (outside docs) finds only these three pinned lines plus two test lines. |
+| A16: browser graphs equal to 941c095 (nodes, edges, labels, confidences, console errors) | PASS | `bash docs/work/code-structure/baseline/baseline.sh new python /baseline/browser_check.py compare`, exit 0. Final line: "different: none". The per-page lines (for example "human network 1 states, 1 different") count distinct graph states, not differences; the compare itself (`old != new` against browser.json.gz recorded at 941c095) is the pass condition. Console errors (404 on exon pages, vis font option error on network pages) equal the recorded ones. |
+| A20: full harness passes | PASS | `bash .claude/skills/verify-repo/scripts/harness.sh`, exit 0. Output: "tests PASS (133 passed, 34 warnings in 390.09s)", "check PASS", "{"functions_checked": 312, "violations": []}", "crap PASS". |
+| A1: golden NEASE snapshot and recorded files unchanged | PASS | `git diff --diff-filter=MDR --name-only 941c095 HEAD -- container/domain/test_files/golden/` gave 0 files. `--diff-filter=A` gave 25 new files, all `structure_*`. The golden snapshot tests passed in the harness run above. |
+| A21: gunicorn with production settings and PostgreSQL 16, both organisms, NEASE run and reopen | BLOCKED | `DIGGER_PRODUCTION_URL` is unset, `docker ps` shows no running containers, and no disposable gunicorn/PostgreSQL 16 stack was started. Starting one needs the full data import and was not run in this verification. |
+| A4: green pull request run on HEAD, `pull_request` as the only trigger | BLOCKED | `git status -sb` shows origin/code-structure at 03034f3, with HEAD two commits ahead (fbdd423 unpushed). `gh run list` shows run 51300008838 on 03034f3, still in_progress, and no run for HEAD. The workflow file has `on: pull_request` only. |
+
+### Checks after the verifier
+| Criterion | Command | Result |
+|---|---|---|
+| A21 | `test_A21` against a disposable stack: `postgres:16`, `migrate`, `import_datasets`, the `digger-web` image with the gunicorn flags of `start.sh` and production settings. The recorded network jobs, NEASE run files and `NeaseSavedRun` rows were copied into it | Passes. Every recorded page, and a new and a reopened NEASE run for human and mouse. No error or traceback in the server log |
+| Page times | Median of 10 requests per page, 941c095 and the branch in turn, two rounds | No page of the branch is more than 10 % slower |
+| Memory | `measure_pss.py 2`, 941c095 and the branch | 2,206 MB before and 2,163 MB after |
+| Mutation | `harness.sh --mutation --base 941c095` | 133 passed, no CRAP violation in 237 changed functions. Mutation score 0.60 (1,207 of 2,020 killed, 71 without a covering test), below the informational minimum of 0.7 |
+
+### Codex adversarial review (`codex-adversarial.md`)
+**Act on**
+- Finding 5, two behaviour changes (a multiple query without a graph no longer returns HTTP 500, and domains without interactions get an empty DomainView): the user has to accept them.
+- Finding 6, final checks missing: done above, except A4, which needs a push.
+
+**Consider**
+- Finding 1, `browser_check.py` does not read the confidence of an edge: true, because `readGraph` removes it. The confidence switches change which edges are drawn, so it is checked indirectly, and a one-time comparison of complete edges on 764159c found no difference.
+- Finding 2, the browser check does not open a NEASE pathway visualisation: true. It should be clicked once during the server test.
+
+**Dismiss**
+- Finding 3, submitted IDs at DEBUG level: A8 is about production settings, which log INFO, and the old code printed these values always.
+- Finding 4, sorted cells and rows in the snapshot reader: this is intended, because the order differs between processes (PLAN.md, phase 1).
+
 ## Shortcuts
 - The saved NEASE runs and network jobs behind `baseline.json` stay in `.claude/.cache/baseline-941c095` on the laptop. On another machine, `baseline.sh prepare` and both recordings have to be repeated.
 - The Docker build step of the workflow was not rehearsed locally, because it would replace the local image `digger-web`.
+- The script that built the A21 stack was a temporary file and is not in the repository.

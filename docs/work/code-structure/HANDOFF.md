@@ -1,5 +1,5 @@
 # HANDOFF: DIGGER code structure
-Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 4 finished, phase 5 not started · phase 4 is pushed (03034f3), GitHub run 51300008838
+Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 5 finished · fbdd423 and later commits are not pushed
 
 ## Done
 - Phase 1: snapshots, recordings of the old code, browser check, GitHub workflow (EVIDENCE.md, "Phase 1").
@@ -14,10 +14,9 @@ Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 4 finis
 - Not fixed here: issue #78 (mouse network analysis), issue #79 (exon pages without an NCBI gene ID), issue #80 (domain list of the exon page) and issue #81 (legend image of the exon page).
 
 ## Open questions
-- None.
+- Does the user accept the two behaviour changes (EVIDENCE.md, "Phase 4", "Differences")?
+- May the branch be pushed? A4 needs a green run on the head.
 
-## Next step (laptop)
-Phase 5 in PLAN.md: pin the browser libraries (A18), then the final check: `/verify-phase` with the Haiku verifier, Codex adversarial review, `harness.sh --mutation --base 941c095`, and gunicorn with PostgreSQL 16 (A21).
-`feather-icons` is now loaded in `nease_result_base.html` and `nease_setup.html`, `vis-network` in `templates/base.html`.
-Three containers are the limit for the memory, and only one `baseline.sh new` may run at a time, because it replaces its copy of the code.
-Never regenerate a golden file. The old code and its recorded runs are in `.claude/.cache/baseline-941c095`; do not delete them.
+## Next step (laptop, then server)
+Push, watch the pull request run, then the user tests on the server and clicks a NEASE pathway visualisation. Delete this file when the task is finished.
+The old code and its recorded runs are in `.claude/.cache/baseline-941c095`.
