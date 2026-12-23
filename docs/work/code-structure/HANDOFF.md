@@ -17,5 +17,5 @@ Tier M · branch `code-structure`, draft pull request #77 · phases 1 to 5 finis
 - None. The user accepted the two behaviour changes on 2026-12-23.
 
 ## Next step (laptop, then server)
-Watch the pull request run on the head (A4), then the user tests on the server and clicks a NEASE pathway visualisation. Delete this file when the task is finished.
+The pull request run 51332548798 on e005598 is green (A4). The user tests on the server and clicks a NEASE pathway visualisation. Delete this file when the task is finished.
 The old code and its recorded runs are in `.claude/.cache/baseline-941c095`.

@@ -160,6 +160,7 @@ Four commits, one per graph: f44c0cb (protein), 3c47911 (domain), 9952c26 (multi
 | Criterion | Command | Result |
 |---|---|---|
 | A21 | `test_A21` against a disposable stack: `postgres:16`, `migrate`, `import_datasets`, the `digger-web` image with the gunicorn flags of `start.sh` and production settings. The recorded network jobs, NEASE run files and `NeaseSavedRun` rows were copied into it | Passes. Every recorded page, and a new and a reopened NEASE run for human and mouse. No error or traceback in the server log |
+| A4 | Pull request #77, run 51332548798 on e005598 | Green |
 | Page times | Median of 10 requests per page, 941c095 and the branch in turn, two rounds | No page of the branch is more than 10 % slower |
 | Memory | `measure_pss.py 2`, 941c095 and the branch | 2,206 MB before and 2,163 MB after |
 | Mutation | `harness.sh --mutation --base 941c095` | 133 passed, no CRAP violation in 237 changed functions. Mutation score 0.60 (1,207 of 2,020 killed, 71 without a covering test), below the informational minimum of 0.7 |
