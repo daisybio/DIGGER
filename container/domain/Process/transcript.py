@@ -1,7 +1,10 @@
+import logging
 import os
 from collections import defaultdict
+from typing import NamedTuple
 
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process import exonstodomain as exd
 from domain.Process import proteininfo as info
 from domain.Process import network_analysis as nt
@@ -10,7 +13,8 @@ import pandas as pd
 from django.urls import reverse
 
 from django.conf import settings
-from django.db import connection
+
+logger = logging.getLogger(__name__)
 
 # --- Create folder
 # Global table path
@@ -19,15 +23,27 @@ if not os.path.exists(table_path_2):
     os.makedirs(table_path_2)
 
 
-# PPI network confirmed by residue evidence
-# PPI_3D=exd.load_obj("Residue")
+class ProteinView(NamedTuple):
+    transcript: exd.TranscriptInfo
+    nodes: list
+    edges: list
+    missing_domains: pd.DataFrame  # [] if no domain is missing
+    interactions: pd.DataFrame  # [] if there is no interaction
+    isoform_table: str
+
+
+class InteractedDomains(NamedTuple):
+    edges: list
+    retained: list
+    lost: list
+    retained_links: list
+    lost_links: list
 
 
 def Protein_view(P_id, organism):
     i = info.get_protein_info(P_id, organism)
     if i == 0: return 0
-    domains, unique_domains, exons, text1, domainshtml, Text_nodes, text_edges, tran_name, gene_name, Ensemble_geneID,\
-        entrezID, gene_description, exons, droped1, droped2, trID, p, co_partners, co_partner_edges = i
+    trID, tran_name, entrezID, co_partners = i.trID, i.tran_name, i.entrezID, i.co_partners
 
     PPI = PPI_all[organism]
     g2d = g2d_all[organism]
@@ -37,11 +53,11 @@ def Protein_view(P_id, organism):
     if PPI.has_node(entrezID):
         g = exd.nx.Graph()
         g.add_edges_from(PPI.edges(entrezID))
-        g.add_edges_from(co_partner_edges)
+        g.add_edges_from(i.co_partner_edges)
         g.add_edges_from([(entrezID, x) for x in co_partners])
 
     else:
-        print('no interactions')
+        logger.debug('No interactions')
         return 1
 
     # search for the protein domains interactions:
@@ -53,7 +69,7 @@ def Protein_view(P_id, organism):
         node = entrezID + '/' + domain
 
         # check for missing domains in the transcript (for visualization):
-        if domain not in unique_domains:
+        if domain not in i.unique_domains:
             missing_domain.append(node)
 
         # add domain interactions to the graph:
@@ -115,7 +131,6 @@ def Protein_view(P_id, organism):
         pd_interaction["Lost DDIs"] = '&emsp;' + pd_interaction["Lost DDIs"] + '&emsp;'
 
         pd_interaction = pd_interaction.sort_values(by=['Percentage of lost domain-domain interactions'])
-        # h=reverse('home')+"ID/"+trID+'/InteractionView/'
 
         pd_interaction["Percentage of lost domain-domain interactions"] = pd_interaction[
             "Percentage of lost domain-domain interactions"].astype(int).astype(str)
@@ -124,8 +139,7 @@ def Protein_view(P_id, organism):
         pd_interaction = []
 
     # get a list of all Isoforms of the selected transcript
-    gene_ID = Ensemble_geneID
-    transcripts = pr.gene_to_all_transcripts(gene_ID, organism)
+    transcripts = pr.gene_to_all_transcripts(i.Ensemble_geneID, organism)
 
     if len(transcripts) >= 1:
 
@@ -159,8 +173,7 @@ def Protein_view(P_id, organism):
     else:
         pd_isoforms = []
 
-    return nodes, edges, unique_domains, text1, tran_name, Ensemble_geneID, entrezID, gene_description, droped1, droped2, \
-        trID, p, df_missed, pd_interaction, pd_isoforms, co_partners
+    return ProteinView(i, nodes, edges, df_missed, pd_interaction, pd_isoforms)
 
 
 def edges_by_protein(g):
@@ -171,7 +184,7 @@ def edges_by_protein(g):
     return grouped
 
 
-def Interacted_domain(protein_edges, entrezID, missing_domain):
+def Interacted_domain(protein_edges, missing_domain):
     # Search for interacted domains
     edges = []
     DDI_edges = []
@@ -179,7 +192,7 @@ def Interacted_domain(protein_edges, entrezID, missing_domain):
     DDI_edges2 = []
     lost_edges2 = []
     for e in protein_edges:
-        if edge_dashes(e, entrezID, missing_domain)[0] != 'false':
+        if is_lost(e, missing_domain):
             lost_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
             lost_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
             edges.append(e)
@@ -188,7 +201,7 @@ def Interacted_domain(protein_edges, entrezID, missing_domain):
             DDI_edges.append(e[0].split('/')[1] + '-' + e[1].split('/')[1])
             DDI_edges2.append(nt.link(e[0].split('/')[1]) + '-' + nt.link(e[1].split('/')[1]))
             edges.append(e)
-    return edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2
+    return InteractedDomains(edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2)
 
 
 def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_domain, organism):
@@ -206,12 +219,11 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
         # select first protein
         if protein != entrezID:
             # Search for interacted domains
-            edges, DDI_edges, lost_edges, DDI_edges2, lost_edges2 = Interacted_domain(protein_edges[protein],
-                                                                                      entrezID, missing_domain)
+            interacted = Interacted_domain(protein_edges[protein], missing_domain)
 
             # check if any edge 'confidence' is original and add to the list
             curr_predicted = set()
-            for e in edges:
+            for e in interacted.edges:
                 try:
                     if e[2]['confidence'] == 'original':
                         curr_predicted.add('original')
@@ -226,7 +238,7 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
             curr_predicted = max(curr_predicted, key=lambda x: confidences[x])
             predicted.append(curr_predicted)
             IDs.append(protein)
-            p = len(lost_edges) / (len(DDI_edges) + len(lost_edges))
+            p = len(interacted.lost) / (len(interacted.retained) + len(interacted.lost))
             p = float("{0:.2f}".format(p))
             perc.append(p * 100)
 
@@ -237,10 +249,10 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
             status.append(st)
 
             Interactions.append(pr.entrez_to_name(protein, organism))
-            DDIs.append(', '.join(DDI_edges))
-            lost_DDIs.append(', '.join(lost_edges))
-            DDIs2.append(', '.join(DDI_edges2))
-            lost_DDIs2.append(', '.join(lost_edges2))
+            DDIs.append(', '.join(interacted.retained))
+            lost_DDIs.append(', '.join(interacted.lost))
+            DDIs2.append(', '.join(interacted.retained_links))
+            lost_DDIs2.append(', '.join(interacted.lost_links))
 
     return pd.DataFrame(list(zip(Interactions, IDs, DDIs2, lost_DDIs2, DDIs, lost_DDIs, perc, status, predicted)),
                         columns=['Protein name', 'NCBI gene ID', 'Retained DDIs', 'Lost DDIs', 'retained DDIs',
@@ -249,39 +261,31 @@ def table_interaction(tran_name, trID, entrezID, g, protein_with_DDI, missing_do
 
 
 def vis_pv_node_(g, entrezID, protein_with_DDI, tran_name, missing_domain, co_partners, organism):
-    # convert N and E to dictionaries to accommodate for different confidence interactions
-    N = {'original': [], 'high': [], 'mid': [], 'low': []}
-    E = {'original': [], 'high': [], 'mid': [], 'low': []}
+    """Nodes and edges of the graph. A node is listed once for every confidence among its edges."""
+    N = []
+    E = []
     for node in g.nodes():
-        confidence = set()
-        for e in g.edges(node, data=True):
-            confidence.add(e[2].get('confidence', 'original'))
-
-        for c in confidence:
-            # node of a protein:
-            if node != entrezID and len(node.split('/')) == 1:
-                try:
-                    label = pr.entrez_to_name(node, organism)
-                    N[c].append(f'{{id: "{node}", label: "{label}", group: "{group_node(node, entrezID)}", '
-                             f'physics: {physics(node, entrezID)}, source: "{source_node(node, entrezID, protein_with_DDI)}", value: "{value_node(node, entrezID)}"}},')
-                except KeyError:
-                    print('problem with:', node)
-
-            else:
-                color = ''
-                if node in missing_domain:  color = 'color: missing, '
-                label = node_label(node, entrezID, tran_name)
-                N[c].append(f'{{id: "{node}", label: "{label}", {color} group: "{group_node(node, entrezID)}", '
-                            f'physics: {physics(node, entrezID)}, source: "{source_node(node, entrezID, protein_with_DDI)}", value: "{value_node(node, entrezID)}"}},')
+        try:
+            item = graph_node(node, entrezID, protein_with_DDI, tran_name, missing_domain, organism)
+        except KeyError:
+            logger.debug('No gene name for node %s', node)
+            continue
+        for confidence in {e[2].get('confidence', 'original') for e in g.edges(node, data=True)}:
+            N.append({**item, 'confidence': confidence})
 
     for e in g.edges(data=True):
-        try:
-            confidence = e[2]['confidence']
-        except KeyError:
-            confidence = 'original'
-        E[confidence].append(f'{{from: "{e[0]}", to: "{e[1]}", dashes:  {edge_dashes(e, entrezID, missing_domain)[0]}, {edge_option(e, entrezID, co_partners)}}},')
+        E.append({'from': e[0], 'to': e[1], 'dashes': [2, 2, 10, 10] if is_lost(e, missing_domain) else False,
+                  **edge_option(e, entrezID, co_partners), 'confidence': e[2].get('confidence', 'original')})
 
     return N, E, len(g) - 1
+
+
+def graph_node(node, entrezID, protein_with_DDI, tran_name, missing_domain, organism):
+    is_domain = len(node.split('/')) == 2
+    color = {'color': 'missing'} if node in missing_domain else {}
+    return {'id': node, 'label': node_label(node, entrezID, tran_name, organism), **color,
+            'group': 'domain' if is_domain else 'protein', 'physics': node != entrezID,
+            **source_node(node, protein_with_DDI), 'value': '2' if is_domain else '4'}
 
 
 def edge_option(edge, entrezID, co_partners):
@@ -289,76 +293,36 @@ def edge_option(edge, entrezID, co_partners):
     e2 = edge[1].split('/')
     # protein to protein
     if len(e1) == 1 and len(e2) == 1:
-        edge_color = ''
-        # print(co_partners)
-        if e2 == ['573']:
-            print(entrezID, co_partners)
+        color = {}
         if (e1[0] in co_partners and e1[0] != entrezID) or (
-                e2[0] in co_partners and e2[0] != entrezID): edge_color = 'color: Residue,'
+                e2[0] in co_partners and e2[0] != entrezID): color = {'color': 'Residue'}
 
-        option = 'length: PR_LENGTH,' + edge_color + ' width: WIDTH_SCALE * 4'
+        return {'length': 'PR_LENGTH', **color, 'width': 4}
 
     # domain to domain
-    elif len(e1) == 2 and len(e2) == 2:
-        try:
-            if edge[2]['confidence'] != 'original':
-                color = 'LIGHTGREEN'
-            else:
-                color = 'GREEN'
-        except KeyError:
-            color = 'GREEN'
-        option = f'length: PR_DM, color: {color}, width: WIDTH_SCALE * 2'
+    if len(e1) == 2 and len(e2) == 2:
+        color = 'GREEN' if edge[2].get('confidence', 'original') == 'original' else 'LIGHTGREEN'
+        return {'length': 'PR_DM', 'color': color, 'width': 2}
 
     # domain to protein
-    else:
-        option = 'length: LENGTH_domain, color: YELLOW, width: WIDTH_SCALE * 2'
-    return option
+    return {'length': 'LENGTH_domain', 'color': 'YELLOW', 'width': 2}
 
 
-def edge_dashes(edge, entrezID, missing_domain):
-    v = "false"
-    lost_int = []
+def is_lost(edge, missing_domain):
     # one of the nodes are missing in this transcript:
-    if any(x in missing_domain for x in edge):
-        v = '[2, 2, 10, 10] '
-        lost_int.append(edge)
-    return v, lost_int
-
-
-# node group
-def group_node(node, entrezID):
-    group = "protein"
-    if len(node.split('/')) == 2:
-        group = "domain"
-
-    return group
+    return any(x in missing_domain for x in edge)
 
 
 # Seperate node by their source: DDI or PPI
 # For visualization
 # all domains node will be in mode 2 in additon to proteins with interacted domains
-def source_node(node, entrezID, protein_with_DDI):
-    source = "PPI"
+def source_node(node, protein_with_DDI):
     if len(node.split('/')) == 2:
-        source = 'DDI" , origin: "' + node.split('/')[0]
-    elif node in protein_with_DDI:
-        source = "DDI"
-    return source
+        return {'source': 'DDI', 'origin': node.split('/')[0]}
+    return {'source': 'DDI' if node in protein_with_DDI else 'PPI'}
 
 
-def physics(node, entrezID):
-    p = 'true'
-    if node == entrezID: p = 'false'
-    return p
-
-
-def value_node(node, entrezID, ):
-    v = '2'
-    if group_node(node, entrezID) != "domain": v = '4'
-    return v
-
-
-def node_label(node, entrezID, tran_name):
+def node_label(node, entrezID, tran_name, organism):
     # node of selected transcript
     if node == entrezID:
         label = tran_name
@@ -368,35 +332,17 @@ def node_label(node, entrezID, tran_name):
         label = node.split('/')[1]
 
     else:
-        label = node
+        label = pr.entrez_to_name(node, organism)
     return label
 
 
 def transcript_table(transcript_id, organism, protein_ID=False):
     if protein_ID:
         transcript_id = nt.pr_to_tr(transcript_id, organism)
-    sql_pfam = f"""SELECT DISTINCT "Pfam ID" FROM exons_to_domains_data_{organism} 
-                   WHERE "Transcript stable ID" = %s"""
-    sql_trans_name = f"""SELECT DISTINCT "Transcript name", "Gene stable ID" FROM gene_info_{organism} 
-                         WHERE "Transcript stable ID" = %s"""
-    trans_pfams = []
-    all_pfams = []
-    transcript_name = ""
-    with connection.cursor() as cursor:
-        cursor.execute(sql_pfam, [transcript_id])
-        pfam = cursor.fetchall()
-        trans_pfams.extend([x[0] for x in pfam if x[0] is not None])
-        cursor.execute(sql_trans_name, [transcript_id])
-        transcript_name, gene = cursor.fetchone()
-        all_transcripts = list(pr.gene_to_all_transcripts(gene, organism))
-        if all_transcripts:
-            # One query for all transcripts of the gene (previously one per transcript = N+1).
-            # Values are bound; %s placeholders are translated to the backend paramstyle by Django.
-            placeholders = ', '.join(['%s'] * len(all_transcripts))
-            sql_all_pfam = f"""SELECT DISTINCT "Pfam ID" FROM exons_to_domains_data_{organism}
-                               WHERE "Transcript stable ID" IN ({placeholders})"""
-            cursor.execute(sql_all_pfam, all_transcripts)
-            all_pfams.extend([x[0] for x in cursor.fetchall() if x[0] is not None])
+    trans_pfams = queries.distinct_pfams([transcript_id], organism)
+    transcript_name, gene = queries.name_and_gene_of_transcript(transcript_id, organism)
+    all_transcripts = list(pr.gene_to_all_transcripts(gene, organism))
+    all_pfams = queries.distinct_pfams(all_transcripts, organism) if all_transcripts else []
     num_missing = len(set(all_pfams) - set(trans_pfams))
     percent_retained = (len(set(all_pfams)) - num_missing) / len(set(all_pfams))
     green_boxes = int(10 * percent_retained)

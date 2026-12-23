@@ -14,6 +14,9 @@ __dummy = LANGUAGE_CODE
 debug_env = os.environ.get("DEBUG", "")
 DEBUG = True if debug_env == 'True' else False
 
+# Django only mails errors when DEBUG is off. Its warnings stay out of the log: a 404 names the URL, which can hold submitted IDs.
+LOGGING = {**LOGGING, 'loggers': {**LOGGING['loggers'], 'django': {'handlers': ['console'], 'level': 'ERROR'}}}
+
 # Restrict access to only the hostname(s) this service is deployed to.
 # Set ALLOWED_HOSTS in .env as a comma-separated list; falls back to the public host.
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()] \

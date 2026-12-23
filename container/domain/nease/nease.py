@@ -1,3 +1,4 @@
+import logging
 import os.path
 from functools import lru_cache
 
@@ -7,7 +8,8 @@ from .functions import *
 import statsmodels.api as sm
 import gseapy as gp
 import pickle
-import traceback
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=4)
@@ -89,7 +91,7 @@ class run(object):
         supported_input_types = ['MAJIQ', 'Standard', 'Spycone', 'Whippet', 'rmats', 'DEXSeq']
 
         if organism not in supported_organisms:
-            print('Error: Please choose one of the  supported  organism: "Human" and "Mouse".')
+            logger.error('Please choose one of the supported organisms: "Human" and "Mouse".')
 
         if input_type not in supported_input_types:
             raise ValueError('Input type not supported')
@@ -124,7 +126,7 @@ class run(object):
             self.Join = join_graph(organism, frozenset(self.confidences))
 
             if input_type == 'MAJIQ':
-                print("Using MAJIQ output")
+                logger.debug("Using MAJIQ output")
                 # Processing Majiq output
                 try:
                     self.data, self.spliced_genes, self.elm_affected, self.pdb_affected = process_MAJIQ(input_data,
@@ -137,12 +139,12 @@ class run(object):
                         self.summary['error'] = 'Found no overlap with protein domains.'
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Invalid file format.')
 
             elif input_type == 'Standard':
-                print("using Standard output")
+                logger.debug("Using Standard output")
                 try:
                     self.data, self.spliced_genes, self.elm_affected, self.pdb_affected, self.symetric_genes = process_standard(
                         input_data, self.mapping, min_delta, self.only_DDIs, self, remove_non_in_frame,
@@ -152,8 +154,8 @@ class run(object):
                                                  'coordinates of the exons correspond to the human genome build hg38 (GRCh38).')
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Could not recognize the standard format. Did you select the correct input '
                                      'format? Please make sure your table matches '
                                      'the standard format with these columns: Gene ensembl ID, '
@@ -164,7 +166,7 @@ class run(object):
             elif input_type == 'Whippet':
                 try:
 
-                    print("Using Whippet output")
+                    logger.debug("Using Whippet output")
                     input_data['Probability'] = input_data['Probability'].apply(float)
                     data = input_data[input_data['Probability'] >= 0.9]
                     data = data[abs(data['DeltaPsi']) >= min_delta]
@@ -181,8 +183,8 @@ class run(object):
 
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Invalid file format.')
 
                 self.data, self.spliced_genes, self.elm_affected, self.pdb_affected, self.symetric_genes = process_standard(
@@ -191,7 +193,7 @@ class run(object):
             elif input_type == 'rmats':
 
                 try:
-                    print("Using rMATS output")
+                    logger.debug("Using rMATS output")
                     data = input_data[input_data['FDR'] <= p_value_cutoff]
                     data = data[['GeneID', 'exonStart_0base', 'exonEnd', 'IncLevelDifference']]
                     data['GeneID'] = data['GeneID'].apply(lambda x: x.split('.')[0])
@@ -199,8 +201,8 @@ class run(object):
 
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Invalid file format.')
 
                 self.data, self.spliced_genes, self.elm_affected, self.pdb_affected, self.symetric_genes = process_standard(
@@ -211,11 +213,11 @@ class run(object):
                 try:
                     data = input_data[input_data['padj'] <= p_value_cutoff]
                     data = data[[data.columns[1], 'genomicData.start', 'genomicData.end', 'log2fold_control_case']]
-                    print('proceding with log2fold threshold: ' + str(min_delta))
+                    logger.debug('Proceeding with log2fold threshold: %s', min_delta)
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Invalid file format.')
 
                 self.data, self.spliced_genes, self.elm_affected, self.pdb_affected, self.symetric_genes = process_standard(
@@ -231,8 +233,8 @@ class run(object):
 
                 except ValueError:
                     raise
-                except Exception as e:
-                    traceback.print_exc()
+                except Exception:
+                    logger.exception("Could not read the input as %s", input_type)
                     raise ValueError('Invalid file format.')
 
             if len(self.data) == 0:  #
@@ -272,12 +274,12 @@ class run(object):
                 self.summary['interaction_affected'] = str(
                     len([item for sublist in self.g2edges.values() for item in sublist]))
 
-                print('Running enrichment analysis...')
+                logger.debug('Running enrichment analysis...')
 
                 self.supported_database = list(self.path['source'].unique())
                 self.enrichment = pathway_enrichment(self.g2edges, self.path, self.mapping, self.Join, organism,
                                                      p_value_cutoff, self.only_DDIs).reset_index(drop=True)
-                print('NEASE enrichment done.')
+                logger.debug('NEASE enrichment done.')
 
     def save(self, file_path):
         folders = "/".join(file_path.split("/")[:-1])
@@ -308,7 +310,7 @@ class run(object):
         """
 
         if len(self.data) == 0:
-            print('Processing failed')
+            logger.warning('Processing failed')
 
         else:
 
@@ -360,7 +362,7 @@ class run(object):
 
         if len(self.data) == 0:
             # return empty dataframe
-            print('Processing failed')
+            logger.warning('Processing failed')
             return pd.DataFrame()
 
         # elif self.organism=="Mouse":
@@ -383,11 +385,11 @@ class run(object):
         """
 
         if self.only_DDIs:
-            print('You ran NEASE with the option:  only_DDIs=True. No ELM data available.')
+            logger.info('You ran NEASE with the option: only_DDIs=True. No ELM data available.')
             return pd.DataFrame()
 
         elif self.elm_affected.empty:
-            print('No known linear motif are affected by AS')
+            logger.info('No known linear motif are affected by AS')
 
         else:
             self.elm_affected['ELM link'] = self.elm_affected.apply(create_elm_link, axis=1)
@@ -405,10 +407,10 @@ class run(object):
         
         """
         if self.only_DDIs:
-            print('You ran NEASE with the option: only_DDIs=True. No pdb data available.')
+            logger.info('You ran NEASE with the option: only_DDIs=True. No pdb data available.')
 
         elif self.pdb_affected.empty:
-            print('No residue from the PDB database motif are affected by AS')
+            logger.info('No residue from the PDB database motif are affected by AS')
 
         else:
             pdb_affected = self.pdb_affected.rename(
@@ -437,10 +439,10 @@ class run(object):
         
         """
         if len(self.data) == 0:
-            print('Processing failed')
+            logger.warning('Processing failed')
             return pd.DataFrame()
         elif len(self.interacting_domains) == 0:
-            print('No affected edges identified.')
+            logger.info('No affected edges identified.')
         else:
 
             edges = self.interacting_domains.copy()
@@ -488,7 +490,7 @@ class run(object):
         """
 
         if not self.spliced_genes:
-            print('No genes found on your input.')
+            logger.warning('No genes found on your input.')
             return
 
         if not gseapy_databases:
@@ -504,15 +506,15 @@ class run(object):
             gene_set_database = list(set(gseapy_library))
 
         if not gene_set_database:
-            print('none of the gene set databases provided is supported in gseapy library.')
-            print('please check https://pypi.org/project/gseapy/')
+            logger.warning('None of the gene set databases provided is supported in gseapy library. '
+                           'Please check https://pypi.org/project/gseapy/')
             return
 
         # run gene set enrichment
         if non_symmetrical_only:
             if self.input_type == "Majiq":
-                print(
-                    'Non-symmetrical exons enrichment is not available for Majiq output. Please use standard input. ')
+                logger.warning(
+                    'Non-symmetrical exons enrichment is not available for Majiq output. Please use standard input.')
 
             else:
                 # run only on non-symteric
@@ -559,19 +561,18 @@ class run(object):
                         'EHMN', 'INOH', 'BioCarta', 'PID']
 
         if len(self.data) == 0:
-            print('Processing failed')
+            logger.warning('Processing failed')
             return None
         elif len(self.interacting_domains) == 0:
-            print('No affected edges identified.')
+            logger.info('No affected edges identified.')
             return None
 
         # Check if user input matches the available databases
         database = [x for x in database if x in self.supported_database]
 
         if len(database) == 0:
-            print('Please select a supported pathway database as an argument. ')
-            print('supported databases for ' + self.organism + ' are :', [x for x in self.supported_database], ".")
-            print('\n')
+            logger.warning('Please select a supported pathway database as an argument. '
+                           'Supported databases for %s are: %s.', self.organism, self.supported_database)
             return None
 
         enrich_results = self.enrichment[self.enrichment['Source'].isin(database)]
@@ -586,12 +587,12 @@ class run(object):
         scores = enrich_results.pop('Nease score')
         enrich_results.insert(len(enrich_results.columns), 'Nease score', scores)
 
-        print('NEASE enrichment for the pathway databases:\n', [x for x in database])
+        logger.debug('NEASE enrichment for the pathway databases: %s', database)
         num = len(enrich_results[enrich_results['adj p_value'] <= cutoff])
         if num == 0:
-            print('No enrichment found with the cutoff ' + str(cutoff) + '.')
+            logger.info('No enrichment found with the cutoff %s.', cutoff)
         else:
-            print("Found " + str(num) + " enriched pathways after multiple testing correction.\n")
+            logger.info("Found %s enriched pathways after multiple testing correction.", num)
 
         # add a "significance" column
         enrich_results['Significant'] = ['yes' if x <= cutoff else 'no' for x in
@@ -711,16 +712,14 @@ class run(object):
             raise ValueError('No pathway with the given ID found.')
 
         path_name = list(path_info['Pathway name'])[0]
-        print('Enrichment of the pathway: ' + path_name + '.\n')
-        print('Overall p_value: ', list(path_info['p_value'])[0])
-        print('\n')
+        logger.debug('Enrichment of the pathway: %s. Overall p_value: %s', path_name, list(path_info['p_value'])[0])
         # run enrichment
 
         try:
             enrich, affected_graph = single_path_enrich(path_id, self.path, self.g2edges, self.organism,
                                                         self.only_DDIs, self.entrez_name_map, self.Join)
         except:
-            traceback.print_exc()
+            logger.exception('Enrichment of a single pathway failed')
             enrich = pd.DataFrame()
             affected_graph = nx.Graph()
 
@@ -743,11 +742,11 @@ class run(object):
                                                           significant,
                                                           self.entrez_name_map,
                                                           self.organism)
-        except Exception as e:
-            traceback.print_exc()
+        except Exception:
+            logger.exception('Could not extract the subnetwork')
             raise ValueError('Something went wrong while creating the network.')
 
-        print("extracted subnetwork")
+        logger.debug("Extracted subnetwork")
 
         path_info = self.enrichment[self.enrichment['Pathway ID'] == path_id]
         path_name = list(path_info['Pathway name'])[0]
@@ -798,8 +797,8 @@ class run(object):
             html = fig.to_html(full_html=True, include_plotlyjs='cdn',
                                config={'toImageButtonOptions':
                                            {'format': 'png', 'filename': f"vis_{path_name}", 'scale': 2}})
-        except Exception as e:
-            print(e)
+        except Exception:
+            logger.exception('Could not draw the subnetwork')
             raise ValueError('Something went wrong while creating the network.')
 
         return html
@@ -830,8 +829,8 @@ class run(object):
         try:
             graph_data = all_pathway_network(enrichment_filtered, pathway_graph, k,
                                              db_name=','.join(network_pathway_names))
-        except Exception as e:
-            print(e)
+        except Exception:
+            logger.exception('Could not lay out the pathway network')
             return None
 
         if graph_data is None:

@@ -3,20 +3,53 @@
 
 
 import csv
+import logging
 import networkx as nx
 import numpy as np
 import pickle
 import pandas as pd
 import os
+from typing import NamedTuple
 
 from django.conf import settings
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process.load_data import DomainG_all as Graphs
-from sqlalchemy import text
 from django.urls import reverse
 
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
+logger = logging.getLogger(__name__)
+
+
+class ExonInterfaces(NamedTuple):
+    counts: list  # interacting proteins per exon
+    exons_in_interface: list
+    co_partners: list
+    co_partner_edges: list
+
+
+class TranscriptInfo(NamedTuple):
+    trID: str
+    tran_name: str
+    Ensemble_geneID: str
+    entrezID: str
+    gene_description: str
+    summary: str
+    domains: pd.DataFrame
+    unique_domains: list
+    exons: pd.DataFrame
+    exon_table: str
+    domain_table: str
+    exons_in_interface: list
+    co_partners: list
+    co_partner_edges: list
+
+
+class DomainView(NamedTuple):
+    nodes: list
+    edges: list
+    first_domain: str
+    domains: list  # only domains with interactions
+    missing_domains: list
 
 
 # load the network
@@ -25,11 +58,8 @@ def load_obj(name):
         return pickle.load(f)
 
 
-# PPI= pd.read_csv( "domain/data/PPI_interface_mapped_to_exon.csv")
-
 # function for visualization  DomainView
 def vis_node_(node, organism, missing=False):
-    p_id = '"' + node.split(".")[1] + '"'
     ppp = node.split(".")[1]
     node = node.split(".")[0] + "/" + node.split(".")[1]
     DomainG = Graphs[organism]
@@ -47,7 +77,7 @@ def vis_node_(node, organism, missing=False):
             original += 1
         else:
             predicted += 1
-    print(f"Node {node} has {predicted} predicted edges and {original} original edges")
+    logger.debug("Node %s has %s predicted edges and %s original edges", node, predicted, original)
 
     g = nx.Graph()
     g.add_node(node)
@@ -66,10 +96,8 @@ def vis_node_(node, organism, missing=False):
             g.add_edge(node, domain, confidence='original')
 
 
-    # nodes
-    N = {'original': [], 'high': [], 'mid': [], 'low': []}
-    # edges
-    E = {'original': [], 'high': [], 'mid': [], 'low': []}
+    N = []
+    E = []
     for n in g.nodes:
         # find if there is an edge connected to this node that is not predicted
         confidence = set()
@@ -79,63 +107,66 @@ def vis_node_(node, organism, missing=False):
         for confid in confidence:
             # Domain node
             if len(n.split("/")) == 1:
-                # print(n)
                 label_name = pr.Domain_name(n)[0] + ' (' + n + ')'
-                N[confid].append(f'{{id: "{n + ppp}", label: "{label_name}", group: "Domain", physics: true, source: {p_id}, value: "4"}},')
+                N.append({'id': n + ppp, 'label': label_name, 'group': 'Domain', 'physics': True, 'source': ppp,
+                          'value': '4', 'confidence': confid})
                 continue
 
             gene = n.split("/")[0]
+            try:
+                gene_name = pr.entrez_to_name(gene, organism)
+            except KeyError:
+                logger.debug("No gene name for node %s", n)
+                continue
             # Main Domain of interest
             if n == node:
-                try:
-                    domain_name = n.split("/")[1]
-                    domain_name = pr.Domain_name(domain_name)[0] + ' (' + domain_name + ')'
-                    # if the node is missing in the isoform, make it red
-                    color = 'RED' if missing else 'BLUE'
-                    N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)} - {domain_name}", group: "MDomain", color: {color}, physics: false, source: {p_id}, value: "5"}},')
-                except KeyError:
-                    print("KeyError with", node)
+                domain_name = n.split("/")[1]
+                domain_name = pr.Domain_name(domain_name)[0] + ' (' + domain_name + ')'
+                # if the node is missing in the isoform, make it red
+                N.append({'id': n + ppp, 'label': f'{gene_name} - {domain_name}', 'group': 'MDomain',
+                          'color': 'RED' if missing else 'BLUE', 'physics': False, 'source': ppp, 'value': '5',
+                          'confidence': confid})
             # a gene node
             else:
-                try:
-                    N[confid].append(f'{{id: "{n + ppp}", label: "{pr.entrez_to_name(gene, organism)}", group: "protein", physics: true, source: {p_id}, value: "2"}},')
-                except KeyError:
-                    print("KeyError with", node)
+                N.append({'id': n + ppp, 'label': gene_name, 'group': 'protein', 'physics': True, 'source': ppp,
+                          'value': '2', 'confidence': confid})
 
     for e in g.edges(data=True):
-
+        confidence = e[2]['confidence']
+        edge = {'from': e[0] + ppp, 'to': e[1] + ppp}
         # edge to the main domain
         if any(x == node for x in e):
-            colour = 'GREEN' if e[2]['confidence'] == 'original' else 'LIGHTGREEN'
-            dashes = 'true' if missing else 'false'
-            E[e[2]['confidence']].append(f'{{from: "{e[0] + ppp}", to: "{e[1] + ppp}", length:  L1, dashes: {dashes}, '
-                                         f'width: WIDTH_SCALE * 2, color:  {colour} }},')
-
+            edge.update(length='L1', dashes=missing, width=2, color='GREEN' if confidence == 'original' else 'LIGHTGREEN')
         else:
-            colour = 'YELLOW' if e[2]['confidence'] == 'original' else 'YELLOW'
+            edge.update(length='L2', width=1, color='YELLOW')
+        E.append({**edge, 'confidence': confidence})
 
-            E[e[2]['confidence']].append(f'{{from: "{e[0] + ppp}", to: "{e[1] + ppp}", length:  L2, width: '
-                                         f'WIDTH_SCALE, color:  {colour} }},')
-
-    return N, E, pr.entrez_to_name(node.split("/")[0], organism), node.split("/")[1]
+    return N, E
 
 
-# internal fucntion to get info about node
-def vis_node(graph, node):
-    # add name of gene later
-    G = nx.ego_graph(graph, node)
-    N = []
-    E = []
-    for n in G.nodes():
-        # visualize node with entres ID
-        N.append("{id: \"" + n + "\", label:  \"" + n.split("/")[0] + "-" + n.split("/")[1] + "\"},")
+def domain_view(entrezID, domains, missing_domains, organism):
+    """Merge the graphs of all domains of a protein. `domains` must not be empty."""
+    nodes = []
+    edges = []
+    shown = []
+    shown_missing = []
+    first = domains[0]
+    maxx = 0
+    for pfam, missing in [(d, False) for d in domains] + [(d, True) for d in missing_domains]:
+        n, e = vis_node_(entrezID + "." + pfam, organism, missing=missing)
+        if number_of_original(e) > maxx:
+            # A fixed limit instead of the number of edges. Changing it would select other domains.
+            maxx = 4
+            first = pfam
+        if e:
+            nodes += n
+            edges += e
+            (shown_missing if missing else shown).append(pfam)
+    return DomainView(nodes, edges, first, shown, shown_missing)
 
-        # OR visulaize with gene names (it takes more time to convert)
-        # N.append("{id: \""+n+"\", label:  \""+pr.entrez_to_name(n.split("/")[0])+"-"+n.split("/")[1]+"\"},")
 
-    for e in G.edges(data=True):
-        E.append("{from: \"" + e[0] + "\", to: \"" + e[1] + "\"},")
-    return N, E, len(G) - 1
+def number_of_original(edges):
+    return sum(edge['confidence'] == 'original' for edge in edges)
 
 
 def expand_table(table, unique_domains, entrezID, organism):
@@ -145,69 +176,44 @@ def expand_table(table, unique_domains, entrezID, organism):
 
     # number of domains with known interactions
     table["Interactions mediated by the domain"] = np.zeros(table.shape[0])
-    Text_nodes = {}
-    text_edges = {}
     for domain in unique_domains:
-        print("Unique domains:", entrezID, domain)
+        logger.debug("Unique domains: %s %s", entrezID, domain)
         node = entrezID + "/" + domain
         if Graph.has_node(node):
-            # add a function that convert from entrez ID to 
-            nodes, edges, degree = vis_node(Graph, node)
+            degree = len(nx.ego_graph(Graph, node)) - 1
 
             filters = table['Pfam ID'].isin([domain])
             table.loc[filters, "Interactions mediated by the domain"] = degree
-            Text_nodes[domain] = nodes
-            text_edges[domain] = edges
 
-        else:
-            pass
-
-    return table, Text_nodes, text_edges
+    return table
 
 
 def exon_3D(exon_IDs, Ensemble_transID, organism):
     # NUMBER OF INTERACTION IN EVERY EXON INTERFACE
     N = []
     exons_in_interface = []
-    # p1=PPI[ PPI['Transcript stable ID_x']==Ensemble_transID]
-    # p2=PPI[ PPI['Transcript stable ID_y']==Ensemble_transID]
     text_edges = []
     partners = []
 
-    query = """
-                  SELECT * 
-                  FROM ppi_data_""" + organism + """  
-                  WHERE  "Transcript stable ID_x"=:ensemble_trans_id
-                  """
-    tr_1 = pd.read_sql_query(sql=text(query), con=engine, params={'ensemble_trans_id': Ensemble_transID})
+    tr_1 = queries.interfaces_of_transcript(Ensemble_transID, 'x', organism)
 
     partners = tr_1['Transcript stable ID_y'].unique().tolist()
 
-    query = """   
-                  SELECT * 
-                  FROM ppi_data_""" + organism + """  
-                  WHERE "Transcript stable ID_y"=:ensemble_trans_id
-                  """
-    tr_2 = pd.read_sql_query(sql=text(query), con=engine, params={'ensemble_trans_id': Ensemble_transID})
+    tr_2 = queries.interfaces_of_transcript(Ensemble_transID, 'y', organism)
 
     co_partners = []
-    partner_dict = {Ensemble_transID: pr.tranID_convert(Ensemble_transID, organism)[3]}
+    partner_dict = {Ensemble_transID: pr.tranID_convert(Ensemble_transID, organism).entrezID}
     if len(partners) != 0:
         partners = set(partners + tr_2['Transcript stable ID_x'].unique().tolist())
 
         for x, gene_info in pr.tranIDs_convert(partners, organism).items():
-            partner_dict[x] = gene_info[3]
+            partner_dict[x] = gene_info.entrezID
             co_partners.append(partner_dict[x])
 
         # get unique exons where we extract the domains
         unqiue_exons = set(tr_1['Exon stable ID_y'].unique().tolist() + tr_2['Exon stable ID_x'].unique().tolist() +
                            tr_1['Exon stable ID_x'].unique().tolist())
-        query = f"""
-        SELECT "Exon stable ID", "Pfam ID"
-        FROM exons_to_domains_data_{organism}
-        WHERE "Exon stable ID" IN ({','.join([f"'{x}'" for x in unqiue_exons])})
-        """
-        domains = pd.read_sql_query(sql=text(query), con=engine)
+        domains = queries.pfams_of_exons(unqiue_exons, organism)
         exon_to_domain = domains.set_index('Exon stable ID').to_dict()['Pfam ID']
 
         edge_tuples = set()
@@ -224,36 +230,9 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
 
     # avoid duplicates as well as False values
     co_partners = list(set([x for x in co_partners if type(x) == str]))
-    print(f"Co partners: {co_partners}")
+    logger.debug("Co partners: %s", co_partners)
 
     for exon_ID in exon_IDs:
-        # print(exon_ID)
-        # --- Get tables from database
-
-        '''
-        query = """
-                
-                FROM ppi_data 
-                WHERE "Exon stable ID_x"=:exon_id AND "Transcript stable ID_x"=:ensemble_trans_id
-                """
-        p1 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID,
-                                                                    'ensemble_trans_id': Ensemble_transID})
-
-        query = """
-                SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-                FROM ppi_data 
-                WHERE "Exon stable ID_y"=:exon_id AND "Transcript stable ID_y"=:ensemble_trans_id
-                """
-        p2 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID,
-                                                                    'ensemble_trans_id': Ensemble_transID})
-        '''
-
-        # Compare the new and old dataframes
-        # p1_old=PPI[ (PPI['Exon stable ID_x']==exon_ID)  &  (PPI['Transcript stable ID_x']==Ensemble_transID)].drop(columns=['Exon stable ID_x','Exon stable ID_y']).drop_duplicates()
-        # p2_old=PPI[ (PPI['Exon stable ID_y']==exon_ID)  &  (PPI['Transcript stable ID_y']==Ensemble_transID)].drop(columns=['Exon stable ID_y','Exon stable ID_x']).drop_duplicates()
-        # assert (np.array_equal(p1.values, p1_old.values))
-        # assert (np.array_equal(p2.values, p2_old.values))
-
         p1 = tr_1[tr_1['Exon stable ID_x'] == exon_ID].drop(
             columns=['Exon stable ID_x', 'Exon stable ID_y']).drop_duplicates()
         p2 = tr_2[tr_2['Exon stable ID_y'] == exon_ID].drop(
@@ -273,7 +252,7 @@ def exon_3D(exon_IDs, Ensemble_transID, organism):
         n = len(p1)
         N.append(n)
         if n != 0: exons_in_interface.append(exon_ID)
-    return N, exons_in_interface, co_partners, text_edges
+    return ExonInterfaces(N, exons_in_interface, co_partners, text_edges)
 
 
 # if the input is a transcript ID:
@@ -290,13 +269,13 @@ def input_transcript(Ensemble_transID, organism):
     if any(x == False for x in output):
         return 0
     else:
-        tran_name, gene_name, Ensemble_geneID, entrezID, gene_description = output
+        tran_name, _, Ensemble_geneID, entrezID, gene_description = output
 
     text1 = "The transcript " + tran_name + ' has ' + str(exons.shape[0]) + ' exons and ' + str(
         len(unique_domains)) + " unique protein domains."
     # HTML code to visualize the table
 
-    domains, Text_nodes, text_edges = expand_table(domains, unique_domains, entrezID, organism)
+    domains = expand_table(domains, unique_domains, entrezID, organism)
     domains = domains.sort_values(['Exon rank in transcript', 'Pfam start'], ascending=[True, True])
 
     # Link to visualize the network
@@ -304,22 +283,17 @@ def input_transcript(Ensemble_transID, organism):
     h = reverse('home') + "graph/"
     h2 = 'target="'
     h3 = '_blank"'
-    # df_filter =domains['Interactions mediated by the domain']!=0
 
     domains["Link to other databases"] = ' <a href="https://www.ebi.ac.uk/interpro/entry/pfam/' + domains[
         'Pfam ID'] + '  "target="_blank">Pfam  </a>   &nbsp;&nbsp;&nbsp; <a href="https://3did.irbbarcelona.org/dispatch.php?type=domain&value=' + \
                                          domains['Pfam ID'] + '"target="_blank">3did  </a>      </h5 class> '
 
-    # domains.at[df_filter,"Visualization of the domain interactions"]='<a target="'+'_blank"href="'+h+entrezID+"."+domains['Pfam ID']+'">'+gene_name+'-'+domains['Pfam ID']+'</a>'
-
     pd.set_option('display.max_colwidth', 1000)
 
     exon_info = exons[['Exon stable ID', 'Exon rank in transcript']]
-    n, exons_in_interface, co_partners, co_partner_edges = exon_3D(exon_info['Exon stable ID'].tolist(),
-                                                                   Ensemble_transID, organism)
-    exon_info.loc[:, 'Number of interaction interface mapped to the exon'] = n
+    interfaces = exon_3D(exon_info['Exon stable ID'].tolist(), Ensemble_transID, organism)
+    exon_info.loc[:, 'Number of interaction interface mapped to the exon'] = interfaces.counts
 
-    # print(exons_in_interface)
     droped1 = exon_info.merge(domains, how='left', left_on='Exon stable ID', right_on='Exon stable ID')
     droped1 = droped1.rename(columns={"Pfam ID": "Corresponding domain ID", "Exon stable ID": "Exon  ID",
                                       "Exon rank in transcript_x": 'Exon rank in transcript'})
@@ -359,14 +333,24 @@ def input_transcript(Ensemble_transID, organism):
     droped2["Interactions mediated by the domain"] = droped2["Interactions mediated by the domain"].astype(int).astype(
         str)
 
-    # s=[pr.Domain_name(x) for x  in droped1["Corresponding domain ID"].unique()]
-
     droped2["Symbol"], droped2["Summary"] = zip(*droped2['Pfam ID'].map(pr.Domain_name))
 
     droped2 = droped2[
         ['Pfam ID', 'Interactions mediated by the domain', 'Symbol', 'Summary', 'Link to other databases']]
 
-    return (domains, unique_domains, exons, text1, domains.to_html(escape=False), Text_nodes, text_edges, tran_name,
-            gene_name, Ensemble_geneID, entrezID, gene_description, exons, droped1.to_html(
-        **settings.TO_HTML_PARAMETERS), droped2.to_html(**settings.TO_HTML_PARAMETERS), exons_in_interface, co_partners,
-            co_partner_edges)
+    return TranscriptInfo(
+        trID=Ensemble_transID,
+        tran_name=tran_name,
+        Ensemble_geneID=Ensemble_geneID,
+        entrezID=entrezID,
+        gene_description=gene_description,
+        summary=text1,
+        domains=domains,
+        unique_domains=unique_domains,
+        exons=exons,
+        exon_table=droped1.to_html(**settings.TO_HTML_PARAMETERS),
+        domain_table=droped2.to_html(**settings.TO_HTML_PARAMETERS),
+        exons_in_interface=interfaces.exons_in_interface,
+        co_partners=interfaces.co_partners,
+        co_partner_edges=interfaces.co_partner_edges,
+    )

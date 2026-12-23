@@ -1,22 +1,19 @@
+import logging
 import os
+from typing import NamedTuple
 
 import pandas as pd
 import numpy as np
 
 from django.conf import settings
 from domain.Process import process_data as pr
+from domain.Process import queries
 from domain.Process import exonstodomain as exd
-# from domain.Process import proteininfo as  info
 from domain.Process import transcript as tr
 from domain.Process import gene as g
-from sqlalchemy import text, bindparam
 from django.urls import reverse
 
-# --- Get database connection aka 'SQLAlchemie engine'
-engine = settings.DATABASE_ENGINE
-
-# PPI_old= pd.read_csv("domain/data/PPI_interface_mapped_to_exon.csv")
-# tr_to_name_old = pd.read_csv( "domain/data/gene_info.csv")
+logger = logging.getLogger(__name__)
 
 # --- Create folder
 # Global table path
@@ -25,18 +22,18 @@ if not os.path.exists(table_path):
     os.makedirs(table_path)
 
 
+class ExonInfo(NamedTuple):
+    domains: list
+    gene_name: str
+    Ensemble_geneID: str
+    entrezID: str
+    transcript_table: str
+    domain_table: str
+    number_of_interactions: int  # -1 if the exon encodes no domain
+
+
 def input_exon(exon_ID, organism):
-    query = """
-    SELECT * 
-    FROM exons_to_domains_data_""" + organism + """ 
-    WHERE "Exon stable ID"=:exon_ID 
-    ORDER BY "Exon rank in transcript"
-    """
-    tb = pd.read_sql_query(sql=text(query), con=engine, params={'exon_ID': exon_ID})
-
-    # tb=tb.drop(columns=["Unnamed: 0"]).drop_duplicates()
-
-    # tb=pr.data[pr.data['Exon stable ID'].isin([exon_ID])]
+    tb = queries.transcripts_of_exon(exon_ID, organism)
 
     transcripts = tb['Transcript stable ID'].unique()
 
@@ -45,9 +42,7 @@ def input_exon(exon_ID, organism):
         return None
 
     # get info about the gene
-    _, gene_name, Ensemble_geneID, entrezID, gene_description = pr.tranID_convert(transcripts[0], organism)
-
-    # print(gene_name,Ensemble_geneID,entrezID,gene_description)
+    _, gene_name, Ensemble_geneID, entrezID, _ = pr.tranID_convert(transcripts[0], organism)
 
     ## Table of Transcripts:
     ## a function from gene page that give list of transcripts with links
@@ -62,10 +57,10 @@ def input_exon(exon_ID, organism):
 
     if len(domains) == 0:
         # No domains found for the exon
-        return transcripts, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, -1
+        return ExonInfo(domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, -1)
 
     # function to count number of interactions of the domain:
-    table_domains, _, _ = exd.expand_table(tb, domains, entrezID, organism)
+    table_domains = exd.expand_table(tb, domains, entrezID, organism)
 
     h = reverse('home') + "graph/"
 
@@ -92,7 +87,7 @@ def input_exon(exon_ID, organism):
 
     table_domains = table_domains.to_html(**settings.TO_HTML_PARAMETERS)
 
-    return transcripts, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, Total
+    return ExonInfo(domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, Total)
 
 
 def vis_exon(missing_domain, entrezID, gene_name, ExonID, organism):
@@ -150,50 +145,19 @@ def vis_exon(missing_domain, entrezID, gene_name, ExonID, organism):
     pd_interaction.drop(columns=['Lost DDIs', 'Retained DDIs']).to_csv(f'{table_path}/{ExonID}.csv', index=False, )
     pd_interaction = pd_interaction.drop(columns=['retained DDIs', 'missing DDIs'])
 
-    # pd_interaction["Retained DDIs"]='<center>&emsp;'+pd_interaction["Retained DDIs"]+'&emsp;</center>'
-    # pd_interaction["Lost DDIs"]='<center>&emsp;'+pd_interaction["Lost DDIs"]+'&emsp;</center>'
-
     pd_interaction['Residue evidence'] = '<center>-<center>'
 
     pd_interaction = pd_interaction.sort_values(by=['Percentage of lost domain-domain interactions'])
     h = reverse('home') + "ID/" + entrezID + '.' + ExonID + '/InteractionView/'
 
-    # pd_interaction["Percentage of lost domain-domain interactions"]='<center>'+pd_interaction["Percentage of lost domain-domain interactions"].astype(int).astype(str)+' % '+'</center>'
-    # pd_interaction["Affected Protein"]='<center>'+pd_interaction["Affected Protein"]+'</center>'
-    # pd_interaction["Protein-protein interaction"]='<center>'+pd_interaction["Protein-protein interaction"]+'<a target="'+'_blank"href="'+h+pd_interaction["NCBI gene ID"]+'">'+" (Visualize) "+'</a>'+'</center>'
-
-    # dont move it from here
-    # pd_interaction["NCBI gene ID"]='<center>'+pd_interaction["NCBI gene ID"]+'</center>'
-
-    # pd_interaction['Residue evidence']='<center>-<center>'
-
     pd.set_option('display.max_colwidth', 1000)
 
-    # pd_interaction=pd_interaction.to_html(**settings.TO_HTML_PARAMETERS)
     return nodes, edges, pd_interaction
 
 
 def PPI_inter(exon_ID, gene_name, organism):
-    # --- Get tables from database
-    query = """
-            SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-            FROM ppi_data_""" + organism + """ 
-            WHERE "Exon stable ID_x"=:exon_id
-            """
-    p1 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID})
-
-    query = """
-            SELECT DISTINCT "Transcript stable ID_x", "u_ac_1", "Transcript stable ID_y", "u_ac_2"
-            FROM ppi_data_""" + organism + """  
-            WHERE "Exon stable ID_y"=:exon_id
-            """
-    p2 = pd.read_sql_query(sql=text(query), con=engine, params={'exon_id': exon_ID})
-
-    # Compare the new and old dataframes
-    # p1_old=PPI_old[PPI_old['Exon stable ID_x'] == exon_ID].drop(columns=['Exon stable ID_x', 'Exon stable ID_y']).drop_duplicates()
-    # p2_old=PPI_old[PPI_old['Exon stable ID_y'] == exon_ID].drop(columns=['Exon stable ID_y', 'Exon stable ID_x']).drop_duplicates()
-    # assert (np.array_equal(p1.values, p1_old.values))
-    # assert (np.array_equal(p2.values, p2_old.values))
+    p1 = queries.interfaces_of_exon(exon_ID, 'x', organism)
+    p2 = queries.interfaces_of_exon(exon_ID, 'y', organism)
 
     p2 = p2[['Transcript stable ID_y', 'u_ac_2', 'Transcript stable ID_x', 'u_ac_1']]
     p2 = p2.rename(columns={
@@ -229,36 +193,22 @@ def PPI_inter(exon_ID, gene_name, organism):
         # max display in web page
         max = 25
         p1 = p1[:max]
-        # p1=p1[:10]
     pd.set_option('display.max_colwidth', 1000)
-    # p_html=p1.to_html(**settings.TO_HTML_PARAMETERS)
     return p1, n
 
 
 def tr_to_names(list_tr, organism):
     if len(list_tr) == 0:
         return []
-    # One query for all transcripts (previously one query per transcript = N+1).
-    query = text("""
-                SELECT "Transcript stable ID", "Transcript name"
-                FROM gene_info_""" + organism + """
-                WHERE "Transcript stable ID" IN :transcript_ids
-                """).bindparams(bindparam('transcript_ids', expanding=True))
-    tb = pd.read_sql_query(sql=query, con=engine, params={'transcript_ids': list(list_tr)})
+    tb = queries.names_of_transcripts(list_tr, organism)
     # Transcript name is functionally determined by the ID, so one row per ID is enough.
     names_by_id = dict(zip(tb["Transcript stable ID"], tb["Transcript name"]))
     return [names_by_id[tr].split('-')[0] for tr in list_tr]
 
 
 def exon_table(exon_ID, organism, to_html=True):
-    print("getting exon info")
-    query = """
-    SELECT * 
-    FROM exons_to_domains_data_""" + organism + """ 
-    WHERE "Exon stable ID"=:exon_ID 
-    ORDER BY "Exon rank in transcript"
-    """
-    tb = pd.read_sql_query(sql=text(query), con=engine, params={'exon_ID': exon_ID})
+    logger.debug("Getting exon info")
+    tb = queries.transcripts_of_exon(exon_ID, organism)
 
     transcripts = tb['Transcript stable ID'].unique()
 

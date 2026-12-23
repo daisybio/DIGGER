@@ -8,6 +8,8 @@ from html.parser import HTMLParser
 
 import pytest
 
+from .test_snapshot_reader import json_graph
+
 FILES = os.path.join(os.path.dirname(__file__), "test_files")
 GOLDEN = os.path.join(FILES, "golden", "pages.json.gz")
 GENES = os.path.join(FILES, "network_100_genes.txt")
@@ -29,11 +31,13 @@ class PageContent(HTMLParser):
     def __init__(self):
         super().__init__()
         self.text, self.rows, self.links, self.graph = [], [], [], []
-        self.row, self.hidden = None, None
+        self.confidence = []
+        self.row, self.hidden, self.json = None, None, None
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self.hidden = tag
+            self.json = "" if dict(attrs).get("type") == "application/json" else None
         elif tag == "tr":
             self.row = []
         elif tag == "a" and "/jobs/" not in (dict(attrs).get("href") or ""):
@@ -41,13 +45,18 @@ class PageContent(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == self.hidden:
-            self.hidden = None
+            for confidence, items in json_graph(self.json).items() if self.json is not None else ():
+                self.graph += map(order_free, items)
+                self.confidence += [f"{confidence} {order_free(item)}" for item in items]
+            self.hidden, self.json = None, None
         elif tag == "tr" and self.row is not None:
             self.rows.append(order_free(" ".join(self.row)))
             self.row = None
 
     def handle_data(self, data):
-        if self.hidden == "script":
+        if self.json is not None:
+            self.json += data
+        elif self.hidden == "script":
             self.graph += [order_free(item) for item in re.findall(r"\{(?:id|from): .*?\},", data)]
         elif not self.hidden and data.strip():
             (self.text if self.row is None else self.row).append(order_free(data) if self.row is None else data)
@@ -56,7 +65,8 @@ class PageContent(HTMLParser):
 def content(html):
     page = PageContent()
     page.feed(html)
-    return {name: dict(sorted(Counter(getattr(page, name)).items())) for name in ("text", "rows", "links", "graph")}
+    return {name: dict(sorted(Counter(getattr(page, name)).items()))
+            for name in ("text", "rows", "links", "graph", "confidence")}
 
 
 def network_page(client):

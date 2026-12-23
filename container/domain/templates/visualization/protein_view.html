@@ -1,0 +1,193 @@
+{% load static %}
+<!-- View options -->
+<h5>
+  <div class="form-group row">
+    <label for="nodeFilterSelect" class="col-sm-2 col-form-label">View Mode</label>
+    <div class="col-sm-10">
+      <select id="nodeFilterSelect" class="form-control">
+        <option value="PPI"> PPI View</option>
+        <option value="PPI-DDI"> PPI-DDI View</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="form-group row">
+    <div class="col-sm-2"><b>Options</b></div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input" id="physicsSwitchProtein"
+               name="physics-checkbox-protein" checked>
+        <label class="custom-control-label" for="physicsSwitchProtein">Enable
+          physics</label>
+      </div>
+    </div>
+      <div class="col-sm-3">
+    <div class="form-inline">
+      <label for="formControlRange">Canvas height</label>
+      <input type="range" class="form-control-range" min="100" max="1000" step="10" value="840" id="proteinCanvasRange">
+    </div>
+  </div>
+    </div>
+
+    <div class="form-group row">
+    <!-- Hide predicted DDI options in ProteinView since they have no impact anyway -->
+    <div class="col-sm-2 protein-view-predicted" style="visibility: hidden"><b>Predicted DDIs</b></div>
+    <div class="col-sm-2 protein-view-predicted" style="visibility: hidden">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-protein"
+               id="high_protein"
+               name="predicted-checkbox-high"
+               value="high">
+        <label class="custom-control-label" for="high_protein">High</label>
+      </div>
+    </div>
+    <div class="col-sm-2 protein-view-predicted" style="visibility: hidden">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-protein"
+               id="mid_protein"
+               name="predicted-checkbox-mid"
+               value="mid">
+        <label class="custom-control-label" for="mid_protein">Medium</label>
+      </div>
+    </div>
+    <div class="col-sm-2 protein-view-predicted" style="visibility: hidden">
+      <div class="custom-control custom-switch predicted">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-protein"
+               id="low_protein"
+               name="predicted-checkbox-low"
+               value="low">
+        <label class="custom-control-label" for="low_protein">Low (confidence)</label>
+      </div>
+    </div>
+  </div>
+</h5>
+
+<center>
+  <div id="protein-network"></div>
+  {{ pv_nodes|json_script:"proteinViewNodes" }}
+  {{ pv_edges|json_script:"proteinViewEdges" }}
+  <script type="text/javascript">
+
+      var PR_LENGTH = 500,
+          LENGTH_domain = 20,
+          PR_DM = 400,
+          LENGTH_SUB = 50,
+          WIDTH_SCALE = 2,
+          GREEN = "green",
+          LIGHTGREEN = "lightgreen",
+          RED = "#C5000B",
+          //ORANGE = "orange",
+          YELLOW = "orange",
+          WHITE = "EED5EB"
+      //GRAY = '#666666',
+      GRAY = "gray",
+          BLACK = "#2B1B17";
+      missing = '#C70039';
+      Residue = '#DA70D6';
+
+      const proteinViewConstants = {
+          PR_LENGTH, LENGTH_domain, PR_DM, WIDTH_SCALE, GREEN, LIGHTGREEN, YELLOW, missing, Residue
+      };
+      var proteinViewNodes = readGraph("proteinViewNodes", proteinViewConstants);
+      var proteinViewEdges = readGraph("proteinViewEdges", proteinViewConstants);
+
+      const proteinViewSelector = document.getElementById("nodeFilterSelect");
+      // create a network
+      var proteinViewContainer = document.getElementById('protein-network');
+
+      var proteinViewOptions = {
+
+
+          interaction: {
+              navigationButtons: true,
+
+          },
+          physics: {
+              enabled: true,
+              barnesHut: {gravitationalConstant: -10000},
+              stabilization: {iterations: 20},
+          },
+
+
+          nodes: {
+              scaling: {
+                  min: 16,
+                  max: 32
+              }
+          },
+          edges: {
+              color: WHITE,
+              smooth: false,
+
+          },
+
+
+          groups: {
+              protein: {
+                  shape: "dot",
+                  color: GRAY, // orange
+                  font:
+                      {
+                          size: 18, // px
+                      }
+              },
+
+
+              domain: {
+                  shape: "triangle",
+                  color: "#2B7CE9" // blue
+              },
+
+
+              transcript: {
+                  shape: "square",
+                  color: "#109618" // green
+              }
+          }
+      };
+
+      var proteinViewPhysicsCheckbox = document.querySelector("input[name=physics-checkbox-protein]");
+      var proteinViewPredictedCheckboxes = document.querySelectorAll(".predicted-checkbox-protein");
+
+      let proteinViewFilterValue = {value: proteinViewSelector.value};
+
+      var predictedItems = document.querySelectorAll(".protein-view-predicted");
+
+      // hide predicted items if proteinViewFilterValue is PPI
+      proteinViewSelector.addEventListener("change", function () {
+          if (proteinViewSelector.value === "PPI") {
+              predictedItems.forEach(function (item) {
+                  item.style.visibility = "hidden";
+              });
+          } else {
+              predictedItems.forEach(function (item) {
+                  item.style.visibility = "visible";
+              });
+          }
+      });
+
+      function proteinViewFilter(node) {
+          if (proteinViewSelector.value === "") {
+              return node.group === "protein";
+          }
+          switch (proteinViewSelector.value) {
+
+              case "PPI-DDI":
+                  return node.source === "DDI";
+
+              case "PPI":
+                  return node.group === "protein";
+
+              default:
+                  return true;
+          }
+      }
+
+      startNetwork(proteinViewContainer, proteinViewOptions, proteinViewPredictedCheckboxes,
+          proteinViewPhysicsCheckbox, proteinViewSelector, proteinViewFilterValue,
+          proteinViewNodes, proteinViewEdges, proteinViewFilter);
+
+
+  </script>
+  <img class="resize" src="{% static legend %}" alt="">
+</center>

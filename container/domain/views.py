@@ -1,12 +1,10 @@
+import logging
 import os
 import re
-import time
 import timeit
-import traceback
 
 import pandas as pd
 
-from django.db import connection
 from django.conf import settings
 from django.http import FileResponse, HttpResponse, JsonResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect
@@ -26,9 +24,12 @@ from .Process import network_analysis as nt
 from .Process import network_jobs
 from .Process import mutliple_query as mq
 from .Process import process_data as proc_data
+from .Process import queries
 from .Process import nease_output as no
 from .Process.load_data import VALID_ORGANISMS
 from .models import NeaseSavedRun
+
+logger = logging.getLogger(__name__)
 
 
 def _check_organism(organism):
@@ -86,7 +87,7 @@ def receive_token(request):
 
 # Display transcripts of a gene
 def gene(request, gene_ID, organism):
-    print("Currently in gene view")
+    logger.debug("Currently in gene view")
     _check_organism(organism)
     transcript_table, gene_name = g.input_gene(gene_ID, organism)
 
@@ -103,32 +104,27 @@ def gene(request, gene_ID, organism):
 
 # if the user inputs multiple queries, this function will handle them
 def multiple_queries(request, inputs, organism):
-    print("Currently in multiple queries view")
+    logger.debug("Currently in multiple queries view")
     _check_organism(organism)
     # retrieve get data from the form
     input_names = [x.strip() for x in inputs.split(",")]
-    print(input_names)
+    logger.debug("Queries: %s", input_names)
     transcript_table = {}
 
     for query in input_names:
         try:
             if re.match(r'ENS\w*E\d+$', query):
-                print("Checking exon")
+                logger.debug("Checking exon")
                 transcript_table[query] = ex.exon_table(query, organism)
             elif re.match(r'ENS\w*T\d+$', query):
                 transcript_table[query] = tr.transcript_table(query, organism)
             elif re.match(r'ENS\w*P\d+$', query):
                 transcript_table[query] = tr.transcript_table(query, organism, True)
             else:
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        """SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                        [query])
-                    row = cursor.fetchone()
-                    query_id = row[0] if row else query
-                    transcript_table[query] = g.input_gene(query_id, organism)[0]
-        except Exception as e:
-            print(e)
+                query_id = queries.gene_id_of_symbol(query, organism) or query
+                transcript_table[query] = g.input_gene(query_id, organism)[0]
+        except Exception:
+            logger.warning("Could not look up one of the queries", exc_info=True)
             continue
 
     matches = 0
@@ -163,31 +159,26 @@ def multiple_queries(request, inputs, organism):
                 tran_name, _, _, entrez_id, _ = proc_data.tranID_convert(t_id, organism)
                 exons, _, unique_domains = proc_data.transcript(t_id, organism)
                 if find_co_partners:
-                    _, _, co_partners, _ = exd.exon_3D(exons['Exon stable ID'].tolist(), t_id, organism)
+                    co_partners = exd.exon_3D(exons['Exon stable ID'].tolist(), t_id, organism).co_partners
                     find_co_partners = False
                 id_list.append([tran_name, entrez_id, unique_domains, co_partners])
         except AttributeError:
-            print("Attribute error for: ", query)
-            pass
+            logger.warning("Could not read the domains of one of the queries", exc_info=True)
     # for each id, get the graph data
-    combined_nodes = {}
-    combined_edges = {}
+    nodes, edges = [], []
     try:
         # convert id_list ids to entrez ids
         subgraph_g, confirmed_proteins, missing_domains = mq.create_subgraph(id_list, organism)
 
         nodes, edges = mq.vis_nodes_many(subgraph_g, id_list, confirmed_proteins, missing_domains)
-        combined_nodes = {k: combined_nodes.get(k, []) + v for k, v in nodes.items()}
-        combined_edges = {k: combined_edges.get(k, []) + v for k, v in edges.items()}
-    except Exception as e:
-        print(e)
-        pass
+    except Exception:
+        logger.exception("Could not build the graph of the queries")
 
     context = {
-        'show_network': len(combined_nodes['original']) > 0,
+        'show_network': len(nodes) > 0,
         'trans_table': transcript_table,
-        'combined_nodes': combined_nodes,
-        'combined_edges': combined_edges,
+        'combined_nodes': nodes,
+        'combined_edges': edges,
         'switch': [],
         'not_found': not_found,
     }
@@ -197,7 +188,7 @@ def multiple_queries(request, inputs, organism):
 
 # Display information of an exon (Exon-Level Analysis)
 def exon(request, organism, exon_ID):
-    print("Currently in exon view")
+    logger.debug("Currently in exon view")
     _check_organism(organism)
     v = ex.input_exon(exon_ID, organism)
 
@@ -206,15 +197,7 @@ def exon(request, organism, exon_ID):
                                                               'info': 'Wrong entry or exon in a gene without any known '
                                                                       'Pfam domains'})
     else:
-        _, domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, number = v
-
-    # only if the exon code for domains with known interactions
-    nodes_domainV = {}
-    edges_domainV = {}
-    switcher = []
-    switcher_js = []
-    first = []
-    maxx = 0
+        domains, gene_name, Ensemble_geneID, entrezID, tb_transc, table_domains, number = v
 
     # Interactionview
     Interactiveview_select = {}
@@ -225,29 +208,11 @@ def exon(request, organism, exon_ID):
         # ProteinView
         nodes, edges, pd_interaction = ex.vis_exon(domains, entrezID, gene_name, exon_ID, organism)
 
-        # DomainView
-        first = domains[0]
-        for pfams in domains:
-            n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism)
-            if len(e['original']) > maxx:
-                maxx = len(e)
-                first = pfams
-            if len([val for sublist in e.values() for val in sublist]) != 0:
-                # initialise keys with empty list if they don't exist
-                for key in n.keys():
-                    if key not in nodes_domainV:
-                        nodes_domainV[key] = []
-                for key in e.keys():
-                    if key not in edges_domainV:
-                        edges_domainV[key] = []
-
-                nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-                edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-                switcher.append('<option value="' + pfams + '"> ' + pfams + '</option>')
-                switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
+        domain_view = exd.domain_view(entrezID, domains, [], organism)
 
     else:
-        nodes, edges, pd_interaction = {}, {}, []
+        nodes, edges, pd_interaction = [], [], []
+        domain_view = exd.DomainView([], [], [], [], [])
 
     # PPI res interfaces on the exon:
     # table: HTML table with all PPIs that have res interface mapped to the exon
@@ -316,24 +281,23 @@ def exon(request, organism, exon_ID):
         'pv_nodes': nodes,
         'pv_edges': edges,
 
-        'first_domain': first,
-        'switch1': switcher,
-        'switch2': switcher_js,
-        'Domainview_edges': edges_domainV,
-        'Domainview_nodes': nodes_domainV,
+        'first_domain': domain_view.first_domain,
+        'switch1': domain_view.domains,
+        'Domainview_edges': domain_view.edges,
+        'Domainview_nodes': domain_view.nodes,
 
         'Interactiveview_select': Interactiveview_select,
         'first_vict': first_victim,
         'first_name': first_name,
 
-        'enable_Proteinview': len(edges_domainV.get('original')) < 70 if edges_domainV.get('original') else True,
+        'enable_Proteinview': exd.number_of_original(domain_view.edges) < 70,
     }
     return render(request, 'visualization/exon.html', context)
 
 
 # Display information of a transcript or a protein (Isoform-Level Analysis)
 def transcript(request, P_id, organism):
-    print("Currently in transcript view")
+    logger.debug("Currently in transcript view")
     _check_organism(organism)
 
     out = tr.Protein_view(P_id, organism)
@@ -344,8 +308,8 @@ def transcript(request, P_id, organism):
                                {'name': P_id, 'info': 'The selected protein does not have any interaction in the '
                                                       'current PPI database'})
 
-    nodes, edges, unique, text1, tran_name, Ensemble_geneID, entrezID, gene_description, droped1, droped2, trID, p, \
-        missed, pd_interaction, isoforms, co_partners = out
+    info, nodes, edges, missed, pd_interaction, isoforms = out
+    unique, entrezID = info.unique_domains, info.entrezID
 
     # Interactionview
     Interactiveview_select = {}
@@ -356,7 +320,7 @@ def transcript(request, P_id, organism):
         pd_interaction['Residue evidence'] = ''
 
         pd_interaction.loc[
-            pd_interaction["NCBI gene ID"].isin(co_partners), 'Residue evidence'] = '★'
+            pd_interaction["NCBI gene ID"].isin(info.co_partners), 'Residue evidence'] = '★'
 
         pd_interaction = pd_interaction.sort_values('Protein name')
         pd_interaction['_'] = pd_interaction['Protein name'] + " " + pd_interaction['Residue evidence']
@@ -387,76 +351,26 @@ def transcript(request, P_id, organism):
              "Protein-protein interaction", 'Confidence']]
         pd_interaction = pd_interaction.to_html(table_id='Interaction_table', **settings.TO_HTML_RESPONSIVE_PARAMETERS)
 
-    # Get ID of missing domains with interactions
+    missing_domains = []
     if len(missed) != 0:
         missing_domains = missed['Pfam ID'].unique()
         missed = missed.to_html(**settings.TO_HTML_PARAMETERS)
 
-    nodes_domainV = {}
-    edges_domainV = {}
-    switcher = []
-    switcher_js = []
-    first = unique[0]
-    maxx = 0
+    domain_view = exd.domain_view(entrezID, unique, missing_domains, organism)
 
-    # DomainView for retained domains
-    for pfams in unique:
-        n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism)
-        if len(e['original']) > maxx:
-            maxx = len(e)
-            first = pfams
-        if len([val for sublist in e.values() for val in sublist]) != 0:
-            # initialise keys with empty list if they don't exist
-            for key in n.keys():
-                if key not in nodes_domainV:
-                    nodes_domainV[key] = []
-            for key in e.keys():
-                if key not in edges_domainV:
-                    edges_domainV[key] = []
-
-            nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-            edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-
-            switcher.append('<option value="' + pfams + '"> ' + pfams + '</option>')
-            switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
-
-    # DomainView for missing domains
-    switcher_m = []
-    if len(missed) != 0:
-        for pfams in missing_domains:
-            n, e, _, _ = exd.vis_node_(entrezID + "." + pfams, organism, missing=True)
-            if len(e['original']) > maxx:
-                maxx = len(e)
-                first = pfams
-            if len([val for sublist in e.values() for val in sublist]) != 0:
-                # initialise keys with empty list if they don't exist
-                for key in n.keys():
-                    if key not in nodes_domainV:
-                        nodes_domainV[key] = []
-                for key in e.keys():
-                    if key not in edges_domainV:
-                        edges_domainV[key] = []
-
-                nodes_domainV = {k: nodes_domainV[k] + v for k, v in n.items()}
-                edges_domainV = {k: edges_domainV[k] + v for k, v in e.items()}
-                switcher_m.append('<option value="' + pfams + '"> ' + pfams + ' (missing in the isoform) </option>')
-                switcher_js.append('case "' + pfams + '": return node.source === "' + pfams + '";')
-
-    # get total length of edges_domainV to determine disable_Proteinview
-    len_edges_domainV = len([val for sublist in edges_domainV.values() for val in sublist])
+    len_edges_domainV = len(domain_view.edges)
 
     context = {
-        'dt': droped1,
-        'text1': text1,
-        'tran_name': tran_name,
-        'gene_description': gene_description,
-        'trID': trID,
-        'gID': Ensemble_geneID,
-        'path': p,
+        'dt': info.exon_table,
+        'text1': info.summary,
+        'tran_name': info.tran_name,
+        'gene_description': info.gene_description,
+        'trID': info.trID,
+        'gID': info.Ensemble_geneID,
         'pv_nodes': nodes,
         'pv_edges': edges,
         'entrezID': entrezID,
-        'dt2': droped2,
+        'dt2': info.domain_table,
         'dt3': missed,
         'dt4': pd_interaction,
         "dt5": isoforms,
@@ -470,12 +384,11 @@ def transcript(request, P_id, organism):
         'first_vict': first_victim,
         'first_name': first_name,
 
-        'first_domain': first,
-        'switch1': switcher,
-        'switch1_missing': switcher_m,
-        'switch2': switcher_js,
-        'Domainview_edges': edges_domainV,
-        'Domainview_nodes': nodes_domainV,
+        'first_domain': domain_view.first_domain,
+        'switch1': domain_view.domains,
+        'switch1_missing': domain_view.missing_domains,
+        'Domainview_edges': domain_view.edges,
+        'Domainview_nodes': domain_view.nodes,
 
         # make it make sense
         'enable_Proteinview': (len_edges_domainV < 200 or len(unique) + len(missed) == 1),
@@ -484,51 +397,45 @@ def transcript(request, P_id, organism):
     return render(request, 'visualization/transcript.html', context)
 
 
+def _strip_version(ensembl_id):
+    return re.split(r'[+%.]', ensembl_id)[0]
+
+
+def _redirect_to_multiple_queries(search_query, organism, origin):
+    """None if the input holds a single query."""
+    if "," not in search_query:
+        return None
+    url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
+    return redirect(f"{url}?origin={origin}")
+
+
+def _redirect_to_transcript_or_gene(search_query, organism, origin):
+    """Resolve Ensembl IDs, gene symbols and comma-separated lists of them; None if nothing matches."""
+    response = _redirect_to_multiple_queries(search_query, organism, origin)
+    if response:
+        return response
+
+    ensembl_id = _strip_version(queries.gene_id_of_symbol(search_query, organism) or search_query)
+    if re.match(r'ENS\w*[TP]\d+$', ensembl_id):
+        return redirect(transcript, organism=organism, P_id=ensembl_id)
+    if re.match(r'ENS\w*G\d+$', ensembl_id):
+        return redirect(gene, organism=organism, gene_ID=ensembl_id)
+    return None
+
+
 # isoform_level search box
 def isoform_level(request):
+    msg = {}
     if "search" in request.GET:  # If the form is submitted
-        # Get and sanitize the search_query
-        search_query = request.GET['search'].strip()
-
-        # Get organism (human, mouse)
+        search = request.GET['search'].strip()
         organism = request.GET.get('organism', None)
         _check_organism(organism)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=isoform-level")
+        response = _redirect_to_transcript_or_gene(search, organism, 'isoform-level')
+        if response:
+            return response
 
-        # Try and parse the search_query as gene name from the database
-        with connection.cursor() as cursor:
-            cursor.execute("""SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                           [search_query])
-            row = cursor.fetchone()
-
-        if row:
-            search_query = row[0]
-
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
-
-        # regex to check if search query starts with ENS and ends with T or P
-        if re.match(r'ENS\w*[T,P]\d+$', search_query):
-            print("User input is a protein")
-            return redirect(transcript, P_id=search_query, organism=organism)
-
-        elif re.match(r'ENS\w*G\d+$', search_query):
-            print("User input is a gene")
-            return redirect(gene, gene_ID=search_query, organism=organism)
-
-        search = request.GET['search'].strip()
-        if "~" in search:
-            search = ", ".join(search.split("~"))
-        msg = {"error": f"No database entries contain {search}."}
-
-    else:
-        msg = {}
+        msg = {"error": f"No database entries contain {search.replace('~', ', ')}."}
 
     return render(request, 'setup/isoform_level.html', msg)
 
@@ -538,21 +445,14 @@ def exon_level(request):
     msg = {"error": "No entries found in our database for your search query."}
     if "search" in request.GET:  # If the form is submitted
         # Input and Exon ID
-        print('-----------------------------------------------------------')
-        search_query = request.GET['search']
         organism = request.GET.get('organism', None)
         _check_organism(organism)
-        search_query = search_query.replace(" ", "")
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
-        print(search_query)
+        search_query = _strip_version(request.GET['search'].replace(" ", ""))
+        logger.debug("Exon search: %s", search_query)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=exon-level")
+        response = _redirect_to_multiple_queries(search_query, organism, 'exon-level')
+        if response:
+            return response
 
         if re.match(r'ENS\w*[E]\d+$', search_query):
             return redirect(exon, organism=organism, exon_ID=search_query)
@@ -561,7 +461,6 @@ def exon_level(request):
         # Check if coordinate are correct
         #  Example   ' ENSG00000266028  206437964 206437042 '
 
-        print('-----------------------------------------------------------')
         search_query = request.GET['search 2']
         organism = request.GET.get('organism', None)
         _check_organism(organism)
@@ -594,36 +493,12 @@ def exon_level(request):
                                                                           'info': 'The exon is not in the database'})
     elif "search 3" in request.GET:  # If option 3 is selected
 
-        # Get and sanitize the search_query
-        search_query = request.GET['search 3'].strip()
         organism = request.GET.get('organism', None)
         _check_organism(organism)
 
-        # allow user to input multiple queries separated by commas
-        multiple = search_query.split(",")
-        if len(multiple) > 1:
-            url = reverse('multiple-queries', kwargs={'inputs': search_query, 'organism': organism})
-            return redirect(f"{url}?origin=exon-level")
-
-        with connection.cursor() as cursor:
-            cursor.execute("""SELECT ensembl_id FROM domain_gene_""" + organism + """ WHERE gene_symbol ILIKE %s""",
-                           [search_query])
-            row = cursor.fetchone()
-
-        if row:
-            search_query = row[0]
-
-        search_query = search_query.split("+")[0]
-        search_query = search_query.split("%")[0]
-        search_query = search_query.split(".")[0]
-
-        # Input search is a protein:
-        if re.match(r'ENS\w*[TP]\d+$', search_query):
-            return redirect(transcript, organism=organism, P_id=search_query)
-
-        # Input search is a gene:
-        elif re.match(r'ENS\w*G\d+$', search_query):
-            return redirect(gene, organism=organism, gene_ID=search_query)
+        response = _redirect_to_transcript_or_gene(request.GET['search 3'].strip(), organism, 'exon-level')
+        if response:
+            return response
 
     else:
         msg = {}
@@ -701,19 +576,19 @@ def network(request):
             if "FPKM" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['FPKM'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input matches cufflinks output ')
+                logger.debug('Input matches cufflinks output')
 
             # Kallisto output counts in tpm
             elif "tpm" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['tpm'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input matches kallisto output ')
+                logger.debug('Input matches kallisto output')
 
             # Generic count matrix
             elif "counts" in column_names:
                 transcript_count_df = transcript_count_df.sort_values(by=['counts'], ascending=False)
                 cut_rows = transcript_count_df.iloc[:, 0].unique()[:max_isoforms]
-                print('Input with counts column ')
+                logger.debug('Input with counts column')
 
             # Could not find the row
             else:
@@ -721,11 +596,11 @@ def network(request):
                 raise RuntimeError
 
             # and let DIGGER do the magic ;)
-            print(f"Starting network analysis with {len(cut_rows)} rows")
+            logger.info("Starting network analysis with %s rows", len(cut_rows))
             return redirect(Multi_proteins, organism=organism, job=network_jobs.save_job(cut_rows, organism))
 
         except RuntimeError:
-            print("Could not parse uploaded file correctly")
+            logger.warning("Could not parse uploaded file correctly")
             error_message = f"The uploaded file \"{request.FILES['gene-count-file']}\" {error_message_suffix}."
             jump_div = 'option2'
 
@@ -773,7 +648,6 @@ def Multi_proteins(request, organism, job):
                                                               'info': 'Too many inputs (max=2000 genes)'})
 
     else:
-        print("info exists")
         genes, missing, num_isoforms = info
 
         Net = nt.Construct_network(genes, missing, job, organism)
@@ -784,7 +658,7 @@ def Multi_proteins(request, organism, job):
                                                                           'the provided proteins'})
 
         else:
-            nodes, edges, tab, tb_html = Net
+            nodes, edges, tb_html = Net
 
     context = {
 
@@ -802,41 +676,21 @@ def Multi_proteins(request, organism, job):
     return render(request, 'visualization/network.html', context)
 
 
-def set_previous_analysis(request, post_request=True):
-    if post_request:
-        run_id = request.POST.get('previousAnalysis')
-    else:
-        run_id = request.GET.get('runId')
-    print("got previous analysis with run ID:", run_id)
-    try:
-        events, info_tables = no.get_nease_events(run_id)
-
-    except FileNotFoundError:
-        context = {'error_msg': "Could not find this analysis, please run it again."}
-        return render(request, 'setup/nease_setup.html', context)
-
-    except Exception as e:
-        context = {'error_msg': str(e)}
-        return render(request, 'setup/nease_setup.html', context)
-
-    for key, value in info_tables.items():
-        info_tables[key] = value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
-
-    save_info = NeaseSavedRun.objects.get(run_id=run_id)
-    current_duration = save_info.saved_for_days
-    time_left = save_info.days_left()
-
-    context = {
+def _nease_result_context(request, save_info, events, info_tables, custom_name):
+    run_id = save_info.run_id
+    tables = {key: value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
+              for key, value in info_tables.items()}
+    return {
         'input_name': save_info.file_name,
-        'custom_name': save_info.get_custom_name(),
+        'custom_name': custom_name,
         **events.summary,
-        **info_tables,
+        **tables,
         'stats': f"{run_id}_thumb.jpg",
         'stats_full': f"{run_id}.jpg",
         'shareable_link': request.build_absolute_uri(reverse('nease-analysis')) + "?runId=" + run_id,
         'run_id': run_id,
-        'current_duration': current_duration,
-        'time_left': time_left,
+        'current_duration': save_info.saved_for_days,
+        'time_left': save_info.days_left(),
         'organism': save_info.organism,
         'input_format': save_info.input_format,
         'predicted_ddis': save_info.predicted_DDIs,
@@ -848,14 +702,38 @@ def set_previous_analysis(request, post_request=True):
         'only_divisible_by_3': save_info.only_divisible_by_three,
         **events.get_databases()
     }
-    try:
-        if request.POST.get('example', None) == 'true':
-            return render(request, 'visualization/nease_result_example.html', context)
 
-        return render(request, 'visualization/nease_result.html', context)
+
+def _render_nease_result(request, context):
+    # the example page includes explanations for the user
+    if request.POST.get('example', None) == 'true':
+        return render(request, 'visualization/nease_result_example.html', context)
+    return render(request, 'visualization/nease_result.html', context)
+
+
+def set_previous_analysis(request, post_request=True):
+    if post_request:
+        run_id = request.POST.get('previousAnalysis')
+    else:
+        run_id = request.GET.get('runId')
+    logger.debug("Got previous analysis with run ID: %s", run_id)
+    try:
+        events, info_tables = no.get_nease_events(run_id)
+
+    except FileNotFoundError:
+        context = {'error_msg': "Could not find this analysis, please run it again."}
+        return render(request, 'setup/nease_setup.html', context)
+
     except Exception as e:
-        print(e)
-        traceback.print_exc()
+        context = {'error_msg': str(e)}
+        return render(request, 'setup/nease_setup.html', context)
+
+    save_info = NeaseSavedRun.objects.get(run_id=run_id)
+    context = _nease_result_context(request, save_info, events, info_tables, save_info.get_custom_name())
+    try:
+        return _render_nease_result(request, context)
+    except Exception:
+        logger.exception("Could not show the saved NEASE run")
         return render(request, 'setup/nease_setup.html', context)
 
 
@@ -906,8 +784,8 @@ def setup_nease(request):
     divisible_by_3 = request.POST.get('only_divisible_by_3', False)
 
     # Run the NEASE job
-    print(f"{time.asctime(time.localtime(time.time()))} Submitted NEASE job with params: {organism}, {database_type}, "
-          f"{p_value}, {rm_not_in_frame}, {divisible_by_3}, {min_delta}, {majiq_confidence}, {only_ddis}, {confidences}")
+    logger.info("Submitted NEASE job with params: %s, %s, %s, %s, %s, %s, %s, %s, %s", organism, database_type,
+                p_value, rm_not_in_frame, divisible_by_3, min_delta, majiq_confidence, only_ddis, confidences)
     context = {
         'error_msg': None
     }
@@ -920,8 +798,8 @@ def setup_nease(request):
                 table = pd.read_table(input_data['splicing-events-file'])
             else:
                 table = no.read_extra_spaces(input_data['splicing-events-file'])
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.exception("Could not read the uploaded NEASE table")
         table = None
 
     try:
@@ -940,43 +818,12 @@ def setup_nease(request):
                                                    input_data['splicing-events-file'].name,
                                                    custom_name)
 
-        for key, value in info_tables.items():
-            info_tables[key] = value.to_html(table_id=f"{key}_table", **settings.TO_HTML_RESPONSIVE_PARAMETERS)
-
         save_info = NeaseSavedRun.objects.get(run_id=run_id)
-        current_duration = save_info.saved_for_days
-        time_left = save_info.days_left()
-
-        context = {
-            'input_name': input_data['splicing-events-file'].name,
-            'custom_name': custom_name,
-            **events.summary,
-            **info_tables,
-            'stats': run_id + "_thumb.jpg",
-            'stats_full': run_id + ".jpg",
-            'shareable_link': request.build_absolute_uri(reverse('nease-analysis')) + "?runId=" + run_id,
-            'run_id': run_id,
-            'current_duration': current_duration,
-            'time_left': time_left,
-            'organism': save_info.organism,
-            'input_format': save_info.input_format,
-            'predicted_ddis': save_info.predicted_DDIs,
-            'p_value_cutoff': save_info.p_value_cutoff,
-            'min_delta': save_info.min_delta,
-            'majiq_confidence': save_info.majiq_confidence,
-            'only_ddis': save_info.only_ddis,
-            'remove_not_in_frame': save_info.remove_not_in_frame,
-            'only_divisible_by_3': save_info.only_divisible_by_three,
-            **events.get_databases(),
-        }
-        # return the example page that includes explanations for the user
-        if request.POST.get('example', None) == 'true':
-            return render(request, 'visualization/nease_result_example.html', context)
-
-        return render(request, 'visualization/nease_result.html', context)
+        context = _nease_result_context(request, save_info, events, info_tables, custom_name)
+        return _render_nease_result(request, context)
 
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("NEASE run failed")
         # check for the filename and see if there is an indication that the input format is wrong
         possible_true_format = no.match_name_with_format(input_data['splicing-events-file'].name)
         error_out = str(e)
@@ -1008,7 +855,7 @@ def nease_extra_functions(request):
 
     # get the enrichment table
     try:
-        print("Got function: ", function_name)
+        logger.debug("Got function: %s", function_name)
         table_name = "enrich"
         if function_name == 'classic':
             out_table = no.nease_classic_enrich(no.get_nease_events(run_id), databases, run_id)
@@ -1027,7 +874,7 @@ def nease_extra_functions(request):
         else:
             return HttpResponse(escape(f"Unknown function: {function_name}"), status=400)
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("Request for a NEASE result failed")
         return HttpResponse(escape(f"Error: {str(e)}"), status=500)
 
     if isinstance(out_table, pd.DataFrame):

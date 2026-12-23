@@ -133,6 +133,22 @@ CSRF_COOKIE_PATH = f'{os.environ.get("NGINX_PUBLISHED_PATH")}/'
 # ##### DEBUG CONFIGURATION ###############################
 DEBUG = False
 
+# ##### LOGGING CONFIGURATION #############################
+# DEBUG messages can contain the genes that users submit, so production stays at INFO.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'standard'},
+    },
+    'loggers': {
+        'domain': {'handlers': ['console'], 'level': 'INFO'},
+    },
+}
+
 # finally grab the SECRET KEY
 try:
     with open(SECRET_FILE) as secret_file:

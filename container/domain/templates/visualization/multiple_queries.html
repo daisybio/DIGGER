@@ -63,6 +63,7 @@
       });
   </script>
   <script src="{% static "domain/createNetwork.js" %}" type="text/javascript"></script>
+  {% include 'visualization/graph_data.html' %}
 {% endblock %}
 
 {% block raw_content %}
@@ -214,6 +215,8 @@
 
             <!-- Vis.js Network-->
             <div id="query-network"></div>
+            {{ combined_nodes|json_script:"networkNodes" }}
+            {{ combined_edges|json_script:"networkEdges" }}
             <script type="text/javascript">
                 var L1 = 300,
                     L2 = 30,
@@ -235,19 +238,11 @@
                     residue = '#DA70D6',
                     BLACK = "#2B1B17";
 
-                // create singular dictionary
-                const networkNodes = {
-                    {% for key, value in combined_nodes.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
+                const networkConstants = {
+                    PR_LENGTH, LENGTH_domain, PR_DM, WIDTH_SCALE, GREEN, LIGHTGREEN, YELLOW, missing, residue
                 };
-
-                // create singular dictionary
-                const networkEdges = {
-                    {% for key, value in combined_edges.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
-                };
+                const networkNodes = readGraph("networkNodes", networkConstants);
+                const networkEdges = readGraph("networkEdges", networkConstants);
 
                 // initiate all the variables needed for the network
                 const networkFilterSelector = document.getElementById("nodeFilterSelect");

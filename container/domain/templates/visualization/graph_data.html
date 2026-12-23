@@ -1,0 +1,22 @@
+<script type="text/javascript">
+    // Python names colours and lengths, the page defines their values.
+    function readGraphItems(scriptId, constants) {
+        return JSON.parse(document.getElementById(scriptId).textContent).map(item => {
+            ["color", "length"].forEach(key => {
+                if (item[key] in constants) {
+                    item[key] = constants[item[key]];
+                }
+            });
+            if ("width" in item) {
+                item.width *= constants.WIDTH_SCALE;
+            }
+            return item;
+        });
+    }
+
+    function readGraph(scriptId, constants) {
+        const groups = {original: [], high: [], mid: [], low: []};
+        readGraphItems(scriptId, constants).forEach(({confidence, ...item}) => groups[confidence].push(item));
+        return groups;
+    }
+</script>

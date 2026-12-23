@@ -1,0 +1,65 @@
+name: Tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ARCHIVES: ${{ github.workspace }}/.claude/.cache/zenodo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore the archives
+        id: archives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .claude/.cache/zenodo
+          key: zenodo-14770005
+
+      - name: Download the archives
+        if: steps.archives.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$ARCHIVES"
+          for name in data nease_data; do
+            curl -fsSL --retry 8 --retry-all-errors --retry-delay 15 -o "$ARCHIVES/$name.zip" \
+              "https://zenodo.org/records/14770005/files/$name.zip"
+          done
+
+      - name: Verify the archives
+        run: |
+          cd "$ARCHIVES"
+          sha256sum --check --strict <<'SUMS'
+          45c1559c129f1adbef7f9292f0b1cfebdde1620554bf3548d1537efa6d22fb93  data.zip
+          325632c7ff0d1a1ef82e709afda53a478914bf10d86cad73f8401166abbf8920  nease_data.zip
+          SUMS
+
+      - name: Cache the verified archives
+        if: steps.archives.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .claude/.cache/zenodo
+          key: zenodo-14770005
+
+      - name: Build the images
+        run: |
+          docker build -t digger-web docker/web
+          docker build -t digger-verify .claude/skills/verify-repo/docker
+
+      - name: Build the database
+        run: |
+          unzip -q "$ARCHIVES/data.zip" -d container/domain/
+          unzip -q "$ARCHIVES/nease_data.zip" -d container/domain/nease/
+          bash .claude/skills/verify-repo/scripts/dpython.sh manage.py migrate
+          bash .claude/skills/verify-repo/scripts/dpython.sh manage.py import_datasets
+
+      - name: Run the harness
+        run: bash .claude/skills/verify-repo/scripts/harness.sh
+
+      - name: Show the test log
+        if: failure()
+        run: tail -n 200 .claude/.cache/tests.log

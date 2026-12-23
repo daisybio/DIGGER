@@ -35,12 +35,15 @@ entrez_to_gene_all = {}
 DDI_all = {}
 DomainG_all = {}
 gid2name_all = {}
+# Trivial name to the name of the data folder, e.g. 'human' to 'Homo sapiens[human]'
+organism_folders = {}
 
 
 for organism in os.listdir('domain/data'):
     if not os.path.isdir('domain/data/' + organism):
         continue
     trivial_name = organism.split("[")[1][:-1]
+    organism_folders[trivial_name] = organism
     DomainG_all[trivial_name] = load_obj(organism + '/DomainG')
     gid2name_all[trivial_name] = load_obj(organism + '/gid2name')
     PPI_all[trivial_name] = load_obj(organism + '/PPI')

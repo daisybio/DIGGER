@@ -1,0 +1,178 @@
+{% load static %}
+<!-- View options -->
+<h5>
+  <div class="form-group row">
+    <label for="nodeFilterSelect2" class="col-sm-2 col-form-label">{% if owner == 'exon' %}Pfam domain ID{% else %}<b>Pfam domain ID</b>{% endif %}</label>
+    <div class="col-sm-10">
+      <select id="nodeFilterSelect2" class="form-control">
+        <optgroup label="Domains of the {{ owner }}">
+          {% for s in switch1 %}
+            <option value="{{ s }}"> {{ s }}</option>
+          {% endfor %}
+        </optgroup>
+        {% if dis1 %}
+          <optgroup label="Domains missing in the isoform">
+            {% for s in switch1_missing %}
+              <option value="{{ s }}"> {{ s }} (missing in the isoform) </option>
+            {% endfor %}
+          </optgroup>
+        {% endif %}
+      </select>
+    </div>
+  </div>
+
+  <div class="form-group row">
+    <div class="col-sm-2"><b>Options</b></div>
+    <div class="col-sm-{{ option_width }}">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input" id="physicsSwitchDomain"
+               name="physics-checkbox-domain" checked>
+        <label class="custom-control-label" for="physicsSwitchDomain">Enable
+          physics</label>
+      </div>
+    </div>
+    <div class="col-sm-3">
+      <div class="form-inline">
+        <label for="formControlRange">Canvas height</label>
+        <input type="range" class="form-control-range" min="100" max="1000" step="10" value="840" id="domainCanvasRange">
+      </div>
+    </div>
+  </div>
+  <div class="form-group row">
+    <div class="col-sm-2"><b>Predicted DDIs</b></div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch{% if owner == 'isoform' %} disabled" aria-disabled="true{% endif %}">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-domain"
+               id="high_domain"
+               name="predicted-checkbox-high"
+               value="high">
+        <label class="custom-control-label" for="high_domain">High</label>
+      </div>
+    </div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-domain"
+               id="mid_domain"
+               name="predicted-checkbox-mid"
+               value="mid">
+        <label class="custom-control-label" for="mid_domain">Medium</label>
+      </div>
+    </div>
+    <div class="col-sm-2">
+      <div class="custom-control custom-switch predicted">
+        <input type="checkbox" class="custom-control-input predicted-checkbox-domain"
+               id="low_domain"
+               name="predicted-checkbox-low"
+               value="low">
+        <label class="custom-control-label" for="low_domain">Low (confidence)</label>
+      </div>
+    </div>
+  </div>
+</h5>
+
+<!-- Vis.js Network-->
+<div id="domain-network"></div>
+{{ Domainview_nodes|json_script:"domainViewNodes" }}
+{{ Domainview_edges|json_script:"domainViewEdges" }}
+<script type="text/javascript">
+    var L1 = 300,
+        L2 = 30,
+        PR_DM = 400,
+        LENGTH_SUB = 50,
+        WIDTH_SCALE = 2,
+        LIGHTGREEN = "lightgreen",
+        GREEN = "green",
+        RED = "#C5000B",
+        //ORANGE = "orange",
+        YELLOW = "orange",
+        WHITE = "EED5EB",
+        BLUE = "#2B7CE9",
+        //GRAY = '#666666',
+        GRAY = "gray",
+        BLACK = "#2B1B17";
+
+    const domainViewConstants = {L1, L2, WIDTH_SCALE, GREEN, LIGHTGREEN, RED, BLUE, YELLOW};
+    const domainViewNodes = readGraph("domainViewNodes", domainViewConstants);
+    const domainViewEdges = readGraph("domainViewEdges", domainViewConstants);
+
+    // initiate all the variables needed for the network
+    const domainViewFilterSelector = document.getElementById("nodeFilterSelect2");
+
+    var domainViewContainer = document.getElementById('domain-network');
+
+    var domainViewOptions = {
+
+
+        interaction: {
+            navigationButtons: true,
+
+        },
+
+        physics: {
+            barnesHut: {gravitationalConstant: -10000},
+            stabilization: {iterations: 15},
+
+        },
+
+        nodes: {
+            scaling: {
+                min: 16,
+                max: 32
+            }
+        },
+        edges: {
+            color: WHITE,
+            smooth: false,
+
+        },
+
+
+        groups: {
+            protein: {
+                shape: "dot",
+                color: GRAY, // orange
+                font:
+                    {
+                        size: 18, // px
+                    }
+            },
+
+
+            Domain: {
+                shape: "triangle",
+                color: "#2B7CE9" // blue
+            },
+
+
+            MDomain: {
+                shape: "triangle",
+                //color: "#2B7CE9", // also blue
+                borderWidth: "4",
+
+            }
+        }
+    };
+
+    var domainViewPhysicsCheckbox = document.querySelector("input[name=physics-checkbox-domain]");
+
+    var domainViewCheckboxes = document.querySelectorAll(".predicted-checkbox-domain");
+
+    let domainViewNodeFilter = {value: ""};
+
+    function domainViewFilter(node) {
+        {% if owner == 'exon' %}
+            return node.source === "{{ first_domain|safe }}";
+        {% else %}
+            return node.source === (domainViewFilterSelector.value || "{{ first_domain|safe }}");
+        {% endif %}
+    }
+
+    // start network from createNetwork.js file
+    startNetwork(domainViewContainer, domainViewOptions, domainViewCheckboxes,
+        domainViewPhysicsCheckbox, domainViewFilterSelector, domainViewNodeFilter,
+        domainViewNodes, domainViewEdges, domainViewFilter);
+
+</script>
+<center>
+  <img class="resize" src="{% static 'image/network_legend.webp' %}" alt="">
+</center>
