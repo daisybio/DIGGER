@@ -214,7 +214,7 @@ def exon(request, organism, exon_ID):
         domain_view = exd.domain_view(entrezID, domains, [], organism)
 
     else:
-        nodes, edges, pd_interaction = {}, {}, []
+        nodes, edges, pd_interaction = [], [], []
         domain_view = exd.DomainView({}, {}, [], [], [], [])
 
     # PPI res interfaces on the exon:

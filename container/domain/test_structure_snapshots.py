@@ -87,14 +87,14 @@ def test_page_matches_structure_snapshot(client, organism, name):
     compare(f"{organism}_{name}", actual)
 
 
-EDGE = r'\{from: "[^"]*", to: "([^"]*)"[^{}]*\},'
+EDGE = r'\{"from": "[^"]*", "to": "([^"]*)"[^{}]*"confidence": "original"\}, '
 CHANGES = {
     "changed cell": (r"<td>Retained</td>", "<td>Affected</td>"),
     "missing row": (r"<tr>(?:(?!</tr>).)*>Retained<.*?</tr>", ""),
     "missing edge": (EDGE, ""),
-    "other endpoint": (EDGE, lambda edge: edge[0].replace(f'to: "{edge[1]}"', 'to: "1"')),
-    "other confidence": (rf'({EDGE})\s*\],\s*"high": \[', r'], "high": [ \1'),
-    "other label": (r'label: "Brca2', 'label: "Brca3'),
+    "other endpoint": (EDGE, lambda edge: edge[0].replace(f'"to": "{edge[1]}"', '"to": "1"')),
+    "other confidence": (EDGE, lambda edge: edge[0].replace('"original"', '"high"')),
+    "other label": (r'"label": "Brca2', '"label": "Brca3'),
 }
 
 

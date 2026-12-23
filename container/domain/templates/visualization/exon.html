@@ -67,6 +67,7 @@
       });
   </script>
   <script src="{% static "domain/createNetwork.js" %}" type="text/javascript"></script>
+  {% include 'visualization/graph_data.html' %}
 
 {% endblock %}
 
@@ -463,6 +464,8 @@
 
                   <div id="protein-network"></div>
 
+                  {{ pv_nodes|json_script:"proteinViewNodes" }}
+                  {{ pv_edges|json_script:"proteinViewEdges" }}
                   <script type="text/javascript">
 
                       var PR_LENGTH = 500,
@@ -482,17 +485,11 @@
                       missing = '#C70039';
                       Residue = '#DA70D6';
 
-                      var proteinViewNodes = {
-                          {% for key, value in pv_nodes.items %}
-                              "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                          {% endfor %}
+                      const proteinViewConstants = {
+                          PR_LENGTH, LENGTH_domain, PR_DM, WIDTH_SCALE, GREEN, LIGHTGREEN, YELLOW, missing, Residue
                       };
-
-                      var proteinViewEdges = {
-                          {% for key, value in pv_edges.items %}
-                              "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                          {% endfor %}
-                      };
+                      var proteinViewNodes = readGraph("proteinViewNodes", proteinViewConstants);
+                      var proteinViewEdges = readGraph("proteinViewEdges", proteinViewConstants);
 
                       const proteinViewSelector = document.getElementById("nodeFilterSelect");
                       // create a network
@@ -731,6 +728,8 @@
 
 
             <div id="interaction-network"></div>
+            {{ pv_nodes|json_script:"interactionViewNodes" }}
+            {{ pv_edges|json_script:"interactionViewEdges" }}
             <script type="text/javascript">
 
                 var PR_LENGTH = 500,
@@ -751,18 +750,11 @@
                 Residue = '#DA70D6';
 
 
-                var interactionViewNodes = {
-                    {% for key, value in pv_nodes.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
+                const interactionViewConstants = {
+                    PR_LENGTH, LENGTH_domain, PR_DM, WIDTH_SCALE, GREEN, LIGHTGREEN, YELLOW, missing, Residue
                 };
-
-                // create an array with edges
-                var interactionViewEdges = {
-                    {% for key, value in pv_edges.items %}
-                        "{{ key }}": [ {% for edge in value %} {{ edge|safe }} {% endfor %} ],
-                    {% endfor %}
-                };
+                var interactionViewNodes = readGraph("interactionViewNodes", interactionViewConstants);
+                var interactionViewEdges = readGraph("interactionViewEdges", interactionViewConstants);
 
                 const interactionViewSelector = document.getElementById("nodeFilterSelect3");
 
